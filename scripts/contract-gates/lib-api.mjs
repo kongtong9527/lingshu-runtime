@@ -26,6 +26,7 @@ const CONTRACT = 'contracts/lib-api.json'
 const MD = 'contracts/lib-api.md'
 const SANDBOX_DIST = resolveLayout(PATHS.sandboxDist) ?? PATHS.sandboxDist[0]
 const RUN_ENGINE = resolveLayout(PATHS.runEngine)
+const RUN_ENGINE_LIB = resolveLayout(PATHS.runEngineLib)
 
 /**
  * 参数总数。两侧都用「总数」而不是「必填数」：
@@ -233,7 +234,8 @@ export async function runLibApiGate({ recordSurfaceHash = false } = {}) {
     if (REQUIRE_ALL) report.fail('L2 iOS · RunEngine.swift 可读', `缺 ${PATHS.runEngine[0]}`)
     else report.note(`缺 ${PATHS.runEngine[0]} → 跳过 iOS 腿（公开 runtime 仓正常态）`)
   } else {
-    const makeLibBody = /private func makeLib\(settings: \[String: Any\]\) -> JSValue \{([\s\S]*?)\n    \}/.exec(engineSrc)?.[1] ?? ''
+    const makeLibSrc = (RUN_ENGINE_LIB ? readText(RUN_ENGINE_LIB) : null) ?? engineSrc
+    const makeLibBody = /(?:private )?func makeLib\(settings: \[String: Any\]\) -> JSValue \{([\s\S]*?)\n    \}/.exec(makeLibSrc)?.[1] ?? ''
     const injected = [...makeLibBody.matchAll(/forKeyedSubscript:\s*"([^"]+)"/g)].map(m => m[1])
     const libKeys = swiftStringArray(engineSrc, 'libKeys') ?? []
     report.sameSet([...injected, ...libKeys], declaredNames, 'L2 iOS · makeLib 注入键名 ↔ 契约')

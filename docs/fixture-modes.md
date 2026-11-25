@@ -86,3 +86,21 @@ routes 列表在「未覆盖」报错里也会带 `+headers:<名>` 后缀，便�
   （video_site_c 的 `studio_room_*.json` 剔除了 `roomVideos/myVideos/nextVideos` 三块旁支数据）；
   裁剪过的快照不能拿来验那三块的解析。
 - 本能力不改变 CLI 仍是纯 Node、L3 在线仍如实抛 `CHALLENGE`。
+
+## 副作用：fixture 会通过持久 storage 污染后续**在线** run（2026-10 实测）
+
+`$lib.storage` 落在 `runtime/.lingshu-storage.json`（`createStorageAPI()` 默认文件，
+跨 run 持久），**fixture 模式不会隔离它**。典型翻车链路（community_site_a 实测）：
+
+1. 离线跑一次 `run community_site_a search ... --fixture <dir>`；插件 `login/guest` 拿到夹具里的
+   `fixture.guest.token`，按正常逻辑写进 `$lib.storage`（`qys_token_v1`）；
+2. 之后在线调试社区/搜索：插件读到缓存的假 token 直接发请求，服务端回
+   `code 1002 / msg 无token`——看起来像「站点改鉴权了」，实际是夹具残留。
+
+处置口径：
+
+- **插件侧要自愈**（正确做法）：带 token 的请求命中认证类 code（`1000/1002/6001/6020`）时
+  清缓存、重新登录一次；仍失败再抛出可操作错误。见插件技能 `pitfalls.md` 第 72 条。
+- **调试侧排查**：在线复验前先看/清 `runtime/.lingshu-storage.json` 里该插件的键
+  （community_site_a 是 `qys_*`），别把夹具残留误诊成服务端变更。
+- 别用「换个插件 id」绕过——同一 id 的缓存键是插件自己约定的；清键最省事。

@@ -92,8 +92,8 @@ describe("executeRun 'setting-action'", () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async runSettingAction(key) { return { message: '已处理 ' + key } },
 }
 `,
@@ -113,8 +113,8 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -134,8 +134,8 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async runSettingAction(key) { return { message: key } },
 }
 `,
@@ -156,8 +156,8 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async runSettingAction(key) {
     var line = $lib.settings.get('apiLine')
     return { message: 'line=' + (line === undefined ? '默认' : line) }
@@ -182,11 +182,11 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() {
+  async fetchList(entry) {
     var line = $lib.settings.get('apiLine')
     return { items: [{ id: String(line), title: 't', url: 'u' }] }
   },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )

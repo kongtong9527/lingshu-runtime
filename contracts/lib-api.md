@@ -10,7 +10,17 @@
 - **参数带 `?` = 可选**（文档语义）。**两侧比对的都是「参数总数」**：Swift 侧 block 形参个数 == 总数（iOS 桥一律全参收下，可选参数以 `JSValue` 接收后自行判空）；Node 侧 `fn.length` == 总数，**因此实现禁止给可选参数写 JS 默认值**（`function get(url, options = {})` 会让 `fn.length` 截断成 1 → 门红）。可选性一律靠 `??`/判空表达。
 - **单位一律毫秒**（`timeout`）。历史上出过「秒/毫秒」误判，故单列此条；iOS 侧由 `PluginTimeout.seconds` 归一（≥1000 按毫秒，缺省 http 60s / browser 30s）。
 - **本条契约只锁「函数名 + 参数个数 + 返回语义」**，不锁参数对象的字段集（那是各 API 的用法文档范围）；跨端字段级差异走 conformance 语料。
-- **`contractVersion` 是本契约（`$lib` 注入面）的版本号**（[`lib-api.json`](lib-api.json) 顶层字段）。
+- **`contractVersion` 是宿主 ↔ 插件接口的版本号**（[`lib-api.json`](lib-api.json) 顶层字段）：2026-10 起同时覆盖 `$lib` 注入面与**插件页面入口签名**（七个入口 `fetchList`/`fetchDetail`/`fetchDetailSegments`/`fetchReadingPage`/`fetchPlayUrl`/`search`/`getExplore`/`getTags` 统一收 `PageEntry`，见内部设计记录）。
+  `PageEntry` 增可选 `segments`（详情延迟段补取）、`ContentBlock` 增 `delayed` 变体、
+  新增**可选**导出 `fetchDetailSegments(entry): Promise<ContentBlock[]>`（未实现零影响，
+  `fetchDetail` 的「一次给全」语义不变）——故 `1.2.0 → 1.3.0`。
+  内部设计记录起 `ListResult` 增可选 `redirect`
+  （列表 target 落到内容页时，宿主同栈位替换为指定页面）——故 `1.3.0 → 1.4.0`。
+  内部设计记录起账号登录面增**可选**导出
+  `getAccountCaptcha(inputs)` + `AccountSchema.captcha`（图形验证码）——故 `1.4.0 → 1.5.0`（注入面本身不变，
+  变的是宿主 ↔ 插件接口；`surfaceHash` 不动）。
+  内部设计记录起 chapter 块增可选
+  `next`（章节目录分页）且 `ChapterItem` 增可选 `subtitle`/`badges`——故 `1.5.0 → 1.6.0`（注入面不变）。
   **它同时是插件 `manifest.json` 里 `minRuntimeVersion` 的比较基准**（宿主实现的契约版本 ≥ 插件声明值才允许安装）。
   **它不是 App 的 `MARKETING_VERSION`**——两套号段不同源（App 走 `0.1.x`，契约走 `1.0.x`），
   混用会让 `1.0.x > 0.1.x` 恒成立 ⇒ 仓库页**整仓插件恒显示「不可安装」**，不崩不报错（2026-10 实测：公开插件仓 3 个插件全部点不动）。
@@ -19,15 +29,16 @@
   | 号段 | 住哪 | 什么时候动 | 谁比它 |
   | --- | --- | --- | --- |
   | App 发行版 `0.1.x` | `ios/project.yml` 的 `MARKETING_VERSION` | 任何改动 `ios/` 的提交 | 用户看「我装的是哪版」 |
-  | **契约版本** `1.0.x` | 本目录 `lib-api.json` 的 `contractVersion` | **只随 `$lib` 注入面变更**（方法/参数/返回语义/屏蔽全局/库注册表） | 插件 `minRuntimeVersion`；iOS 宿主如实声明 |
+  | **契约版本** `1.7.x` | 本目录 `lib-api.json` 的 `contractVersion` | **只随宿主 ↔ 插件接口变更**（`$lib` 注入面：方法/参数/返回语义/屏蔽全局/库注册表；**页面入口签名**：/ /；**宿主消费的数据模型**：`ListResult.redirect`、账号验证码接口、chapter 块 `next`/`subtitle`/`badges`、`ReadingPage`/gallery 块 `pagination`） | 插件 `minRuntimeVersion`；iOS 宿主如实声明 |
   | **包版本** `1.0.x` | `runtime/package.json` 的 `version` | 每次 npm 发布（补丁、CLI 修复、文档都算） | npm 用户；devconsole 的依赖范围 |
 
   门 2 的 **L4 版本腿**把三件事钉死：iOS `PluginRuntimeContract.version` ↔ 契约 `contractVersion` **恒等**；
   `runtime/package.json` 的版本 **≥** 契约版本（包可以领先，**不得落后**——落后 = 包发出去了却少注入一个方法）；
   以及**注入面指纹**（`surfaceHash`）——改了面就必须做一次显式决定：递增 `contractVersion`，
   或跑 `node scripts/contract-gates/run.mjs --record-surface-hash` 声明「面变了但语义未变」。
+  **页面入口结构**另有门 4 的 `entryApiHash`（/ 七入口统一 + `segments`），口径相同（`--record-entry-hash`）。
 - **插件侧字段仍叫 `minRuntimeVersion`**（不是 `minContractVersion`）：它已随发布给插件作者与技能包，
-  语义没变（「我需要的最低宿主版本」）。改名的收益只是措辞对称，代价是 31 个插件 + iOS 模型 + 技能模板全动一遍。
+  语义没变（「我需要的最低宿主版本」）。改名的收益只是措辞对称，代价是 32 个插件 + iOS 模型 + 技能模板全动一遍。
   读它的时候记住：**比的是上表的契约版本**。
 
 ## 1. 顶层形态
@@ -141,4 +152,4 @@ $lib = {
 | `JSEncrypt` | `JSEncrypt.min.js` | call `loadJSEncrypt` | CryptoJS |
 | `jsrsasign` | `jsrsasign.js` | globals `KJUR` | CryptoJS |
 
-`assets/js-lib/**` 是 iOS 内置拷贝的唯一来源（`ios/Scripts/sync-vendor.sh` + `vendor.lock`）——改库必须重跑同步，否则 iOS 静默用旧库。
+`assets/js-lib/**`（= `runtime/assets/js-lib`）是 iOS 内置库的**唯一来源**：iOS 侧在构建期由 `ios/Scripts/copy-bundled-resources.sh`（`project.yml` 的 `postBuildScripts`）把它整目录拷进 App 包的 `js-lib/`，母仓不再入库任何拷贝——改库即随下次构建生效（内部设计记录）。

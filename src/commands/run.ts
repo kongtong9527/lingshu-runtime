@@ -2,25 +2,30 @@ import path from 'node:path'
 import fs from 'node:fs'
 import { loadPlugin } from '../plugin-loader.js'
 import { createSandbox, type Sandbox } from '../sandbox.js'
-import type { PluginContext, UiRequestHandler } from '../types.js'
+import type { PageEntry, UiRequestHandler } from '../types.js'
 import type { SettingValue } from '../runtime/settings.js'
 import type { RequestRecorder, CookieJar, HttpResponse } from '../runtime/http.js'
 import { isChallengeResponse, challengeError } from '../runtime/challenge.js'
 
 export interface RunOptions {
   page?: string
-  /** 筛选组合串（编码）：list/search 走 `PluginContext.category`，
-   *  tags 走 `TagContext.category`（标签索引页自己的筛选，如 kvs_site_a `type=album`）——
-   *  两者同口径（目录页筛选组 key=id），只是落到的 context 字段不同。 */
+  /** `reading` 用：回退旧行为整章全量（不传 = 默认第 1 批） */
+  allPages?: boolean
+  /** 筛选组合串（编码）：list/search 走 `PageEntry.category`，
+   *  tags 走 `PageEntry.category`（标签索引页自己的筛选，如 kvs_site_a `type=album`）——
+   *  两者同口径（目录页筛选组 key=id），同一个 `entry.category` 字段按动作分派含义。 */
   category?: string
-  /** 页面通道：list 用的任意页面 URL，透传进 PluginContext.url */
+  /** 页面通道：list 用的任意页面 URL，透传进 `PageEntry.url` */
   url?: string
-  /** 列表通道标识：list/search 用，原样透传进 PluginContext.channel */
+  /** 列表通道标识：list/search 用，原样透传进 `PageEntry.channel` */
   channel?: string
   fixture?: string
   dir?: string
-  /** 游标分页令牌（list/search 用，透传进 PluginContext.cursor） */
+  /** 游标分页令牌（list/search/explore/detail-segments/reading 用，透传进 `PageEntry.cursor`） */
   cursor?: string
+  /** 待补取的详情延迟段 key（`detail-segments` 动作用）：
+   *  逗号分隔串，拆成 `PageEntry.segments` */
+  segments?: string
   /** 收集插件内 $lib.http.get/post 的请求记录（供 DevConsole 展示） */
   onRequest?: RequestRecorder
   /** 用户偏好值（按 run 注入为 $lib.settings，只读、不持久） */
@@ -31,6 +36,13 @@ export interface RunOptions {
   inputs?: Record<string, string>
   /** 通用调用参数（invoke 用：透传给插件同名导出） */
   params?: Record<string, unknown>
+  /**
+   * 页面入口补丁（/ 调试用）：浅合并进 `PageEntry`，对**全部七个入口**生效。
+   * CLI 默认只按命令行参数拼出最少字段（detail/reading/play 恒带 `url` = 天然测降级路径）；
+   * 线上宿主按自己手里的事实构造 `origin`/`from`，要验带上下文的路径就 `--entry '{"origin":{...}}'`。
+   * 合并顺序：命令行事实 → `options.entry` 浅覆盖 → 位置参数 target 恒覆盖 `url`（search 覆盖 `query`）。
+   */
+  entry?: Record<string, unknown>
   /** $lib.ui 的宿主处理器：插件中途直问用户时经此要结果。DevConsole 注入桥接 */
   onUiRequest?: UiRequestHandler
   /**
@@ -252,7 +264,65 @@ function buildSandbox(options: RunOptions): Sandbox {
   return sandbox
 }
 
-const VALID_ACTIONS = new Set(['list', 'detail', 'search', 'reading', 'play', 'categories', 'listings', 'explore', 'tags', 'setting-action', 'login', 'logout', 'me', 'invoke'])
+const VALID_ACTIONS = new Set(['list', 'detail', 'detail-segments', 'search', 'reading', 'play', 'categories', 'listings', 'explore', 'tags', 'setting-action', 'login', 'captcha', 'logout', 'me', 'invoke'])
+
+/**
+ * 构造页面入口对象（七个入口共用一份构造逻辑）。
+ *
+ * 起手只放「命令行确实给了的」事实（`url/category/channel`，分页入口再加 `page`/`cursor`），
+ * `options.entry` 浅合并覆盖（Debug 补丁，可塞 `origin`/`from`），最后位置参数 `target` 覆盖
+ * `url`（`search` 动作时覆盖 `query`——旧签名 `search <query>` 的位置参数语义不变）。
+ *
+ * 字段按入口分派（口径见 「宿主恒传对象」那行）：
+ * - `list` / `search`：`page` 恒在且 `>= 1`（非法值兜底 1），`cursor` 给了才带；
+ * - `tags`：`page`/`category` 给了才带——无参即 `{}` = legacy 全量云；
+ * - `explore`：`page`/`cursor` 给了才带——无参即 `{}` = 默认探索页第 1 页（探索页分页，
+ *   与 tags 同口径：没给页就不塞，旧插件零改动）；
+ * - `detail` / `play`：只有 `{ url }`（+ 补丁），让「只靠 entry.url 也能工作」
+ *   这条降级红线能被如实断言（底线）；
+ * - `reading`：默认带 `page=1`（分批模式）；`--all-pages` 才回到旧整章全量；
+ * - `detail-segments`：`segments` + 可选 `page`/`cursor`（画廊分段续批）。
+ */
+function buildEntry(action: string, options: RunOptions, target?: string): PageEntry {
+  const entry: PageEntry = {}
+  if (options.url) entry.url = options.url
+  if (options.category) entry.category = options.category
+  if (options.channel) entry.channel = options.channel
+  if (action === 'list' || action === 'search') {
+    const page = parseInt(options.page || '1', 10)
+    entry.page = !isNaN(page) && page > 0 ? page : 1
+    if (options.cursor) entry.cursor = options.cursor
+  } else if ((action === 'tags' || action === 'explore') && options.page) {
+    const page = parseInt(options.page, 10)
+    if (!isNaN(page) && page > 0) entry.page = page
+  }
+  if (action === 'explore' && options.cursor) entry.cursor = options.cursor
+  // 阅读页章内批次：默认第 1 批；--all-pages = 旧整章全量。
+  if (action === 'reading' && !options.allPages) {
+    const page = parseInt(options.page || '1', 10)
+    entry.page = !isNaN(page) && page > 0 ? page : 1
+    if (options.cursor) entry.cursor = options.cursor
+  }
+  // 详情延迟段补取：`--segments a,b` → `entry.segments: ['a','b']`；
+  //  画廊续批时再带 `--cursor`（或 `--page`）。
+  if (action === 'detail-segments') {
+    if (options.segments) {
+      const keys = options.segments.split(',').map((s) => s.trim()).filter(Boolean)
+      if (keys.length) entry.segments = keys
+    }
+    if (options.page) {
+      const page = parseInt(options.page, 10)
+      if (!isNaN(page) && page > 0) entry.page = page
+    }
+    if (options.cursor) entry.cursor = options.cursor
+  }
+  Object.assign(entry, options.entry ?? {})
+  if (target) {
+    if (action === 'search') entry.query = target
+    else entry.url = target
+  }
+  return entry
+}
 
 /**
  * 执行插件动作的纯逻辑（不碰 console / process.exit），便于测试。
@@ -265,7 +335,7 @@ export async function executeRun(
   options: RunOptions,
 ): Promise<any> {
   if (!VALID_ACTIONS.has(action)) {
-    throw new Error(`不支持的动作 "${action}"（支持: list/detail/search/reading/play/categories/listings/explore/tags/setting-action/login/logout/me/invoke）`)
+    throw new Error(`不支持的动作 "${action}"（支持: list/detail/detail-segments/search/reading/play/categories/listings/explore/tags/setting-action/login/captcha/logout/me/invoke）`)
   }
 
   // 统一构建沙箱：透传 onRequest + 可选 fixture 覆盖
@@ -273,20 +343,26 @@ export async function executeRun(
   const { plugin } = loadPlugin(pluginFile, sandbox)
 
   if (action === 'list') {
-    const page = parseInt(options.page || '1', 10)
-    const ctx: PluginContext = { page }
-    if (options.category) ctx.category = options.category
-    if (options.url) ctx.url = options.url
-    if (options.channel) ctx.channel = options.channel
-    if (options.cursor) ctx.cursor = options.cursor
-    return plugin.fetchList(ctx)
+    // 列表入口：恒传对象，page 恒 >= 1
+    return plugin.fetchList(buildEntry(action, options))
   }
 
   if (action === 'detail') {
     if (!target) {
       throw new Error('detail 需要 URL 参数（用法: lingshu run <id> detail <url>）')
     }
-    return plugin.fetchDetail(target)
+    return plugin.fetchDetail(buildEntry(action, options, target))
+  }
+
+  if (action === 'detail-segments') {
+    // 详情延迟段补取：可选导出；缺失 = 该插件不欠段，如实报错而非静默空数组。
+    if (!target) {
+      throw new Error('detail-segments 需要 URL 参数（用法: lingshu run <id> detail-segments <url> --segments a,b）')
+    }
+    if (typeof plugin.fetchDetailSegments !== 'function') {
+      throw new Error('插件不支持 fetchDetailSegments（未声明详情延迟段）')
+    }
+    return plugin.fetchDetailSegments(buildEntry(action, options, target))
   }
 
   if (action === 'search') {
@@ -296,12 +372,8 @@ export async function executeRun(
     if (typeof plugin.search !== 'function') {
       throw new Error('插件不支持 search')
     }
-    const page = parseInt(options.page || '1', 10)
-    const ctx: PluginContext = { page }
-    if (options.category) ctx.category = options.category
-    if (options.channel) ctx.channel = options.channel
-    if (options.cursor) ctx.cursor = options.cursor
-    return plugin.search(target, ctx)
+    // 搜索入口：查询词进 `entry.query`，页码/游标/筛选与列表同一份构造
+    return plugin.search(buildEntry(action, options, target))
   }
 
   if (action === 'reading') {
@@ -311,7 +383,7 @@ export async function executeRun(
     if (typeof plugin.fetchReadingPage !== 'function') {
       throw new Error('插件不支持 fetchReadingPage')
     }
-    return plugin.fetchReadingPage(target)
+    return plugin.fetchReadingPage(buildEntry(action, options, target))
   }
 
   if (action === 'play') {
@@ -322,16 +394,16 @@ export async function executeRun(
       throw new Error('插件不支持 fetchPlayUrl')
     }
     // 语义泛化：target 为「出流入口 URL」——详情页或播放页，fetchPlayUrl 解析出最终流
-    return plugin.fetchPlayUrl(target)
+    return plugin.fetchPlayUrl(buildEntry(action, options, target))
   }
 
   if (action === 'explore') {
     if (typeof plugin.getExplore !== 'function') {
       throw new Error('插件不支持 getExplore')
     }
-    // 探索页条目（listings-first）：--url 为探索页标识，透传为 getExplore 的
-    // context.url（缺省 = 默认探索页）；旧插件忽略多参零改动。
-    return plugin.getExplore(options.url ? { url: options.url } : undefined)
+    // 探索页条目（listings-first）：--url 为探索页标识，透传为 `entry.url`；
+    // 缺省也传 `{}`（= 默认探索页），插件永不面对 undefined。
+    return plugin.getExplore(buildEntry(action, options))
   }
 
   if (action === 'listings') {
@@ -345,15 +417,9 @@ export async function executeRun(
     if (typeof plugin.getTags !== 'function') {
       throw new Error('插件不支持 getTags')
     }
-    // 标签索引页：page 与「该索引页自己的筛选组合串」透传为 TagContext；旧插件忽略多参零改动。
-    // 无任何参数时零参调用（legacy 行为），否则传 context。
-    const ctx: { page?: number; category?: string } = {}
-    if (options.page) {
-      const p = parseInt(options.page, 10)
-      if (!isNaN(p) && p > 0) ctx.page = p
-    }
-    if (options.category) ctx.category = options.category
-    return Object.keys(ctx).length ? plugin.getTags(ctx) : plugin.getTags()
+    // 标签索引页：page 与「该索引页自己的筛选组合串」透传为 `entry`；
+    // 无任何参数时也传 `{}`（= 全量云 legacy 行为），插件永不面对 undefined。
+    return plugin.getTags(buildEntry(action, options))
   }
 
   if (action === 'setting-action') {
@@ -372,6 +438,14 @@ export async function executeRun(
     }
     // 宿主从 loginFields 收集的值经 inputs 回传；声明式交互的回传信道
     return plugin.login(options.inputs ?? {})
+  }
+
+  if (action === 'captcha') {
+    if (typeof plugin.getAccountCaptcha !== 'function') {
+      throw new Error('插件不支持 getAccountCaptcha')
+    }
+    // 图形验证码现取：与 login 共用同一 jar，宿主在表单打开/刷新/失败后调用
+    return plugin.getAccountCaptcha(options.inputs ?? {})
   }
 
   if (action === 'me') {

@@ -34,7 +34,7 @@
 | `docs/` | 宿主侧文档：编程式 API、fixture 形态、二进制 HTTP、挑战错文案 |
 | `AGENTS.md` | 宿主侧工程笔记：沙箱语义、动作分派、fixture 形态、红线清单 |
 
-本仓是同一项目多个公开快照之一（运行时 / Web 调试台 / 示例插件 / iOS 宿主），见[相关仓库](#相关仓库)。
+本仓是同一项目多个公开快照之一（运行时 / Web 调试台 / 示例插件 / iOS 发布页），见[相关仓库](#相关仓库)。
 
 ## 环境要求
 
@@ -137,7 +137,7 @@ node dist/index.js run example-plugin detail https://example.com/post/1 \
 | `--page <n>` / `--cursor <token>` | `list` / `search` / `tags` 的分页 |
 | `--category <filter>` | 筛选组合串，如 `region=cn&type=hot` |
 | `--url <url>` | `list` 的页面通道；`explore` 的探索页标识 |
-| `--channel <id>` | 列表通道标识，原样透传给插件（`PluginContext.channel`） |
+| `--channel <id>` | 列表通道标识，原样透传给插件（`PageEntry.channel`） |
 | `--fixture <path>` | 本地快照（文件或目录） |
 | `--settings <json>` | 用户偏好，注入为 `$lib.settings` |
 | `--params <json>` | 通用调用参数（`invoke`） |
@@ -214,10 +214,10 @@ CI 文件由上游模板注入，**不要在本仓直接改**；PR 必须回流�
 | --- | --- |
 | [`kongtong9527/lingshu-devconsole`](https://github.com/kongtong9527/lingshu-devconsole) | Web 调试台：可视化跑插件、请求追踪、预览与播放诊断 |
 | [`kongtong9527/lingshu-plugins`](https://github.com/kongtong9527/lingshu-plugins) | 少量「教材级」示例插件与 manifest |
-| `lingshu-ios` | SwiftUI + JavaScriptCore 宿主，在设备上跑同一份 `.plugin.js`（**源码暂未公开**） |
+| [`kongtong9527/Lingshu-releases`](https://github.com/kongtong9527/Lingshu-releases) | iOS 安装包发布页：未签名 IPA，需自签安装（宿主源码暂未公开） |
 
 每个仓库都是独立快照、各自持有许可；它们都不含任何内容源。
 
 ---
 
-快照：`2026-10-20` · 快照 tag `v0.1.20`
+快照：`2026-11-25` · 快照 tag `v0.1.398`

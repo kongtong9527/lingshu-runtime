@@ -1,7 +1,7 @@
 {
   "id": "card-image",
   "title": "image 节点：比例与填充方式 + 压图徽标 + 传输/解密",
-  "note": "aspect 缺省/非法一律回退 16:9（宿主记 warning）；resizeMode 缺省 cover；overlay 位置枚举、shape 缺省 rounded。",
+  "note": "aspect 缺省/非法一律回退 16:9（宿主记 warning），例外：'auto' 是合法值（插件让渡盒比），不记 warning；resizeMode 缺省 cover；overlay 位置枚举、shape 缺省 rounded。",
   "cases": [
     {
       "name": "image 全字段（16:9 + cover + auto 圆角 + 四角徽标）",
@@ -123,6 +123,26 @@
               "aspect": "circle"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "aspect auto（插件让渡盒比，不算非法、不记 warning）",
+      "expect": {
+        "ok": true,
+        "warnings": [],
+        "counts": {
+          "nodes": 1,
+          "depth": 1,
+          "images": 1
+        }
+      },
+      "card": {
+        "version": 1,
+        "root": {
+          "type": "image",
+          "src": "https://example.com/auto.jpg",
+          "aspect": "auto"
         }
       }
     },
@@ -365,6 +385,59 @@
           "type": "image",
           "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=",
           "aspect": "1:1"
+        }
+      }
+    },
+    {
+      "name": "decrypt 用 XOR + prefixBytes（图床头混淆，community_site_a 同型）",
+      "expect": {
+        "ok": true,
+        "warnings": [],
+        "counts": {
+          "nodes": 1,
+          "depth": 1,
+          "images": 1
+        }
+      },
+      "card": {
+        "version": 1,
+        "root": {
+          "type": "image",
+          "src": "https://qiyouimage.example/ims/a/b.jpg",
+          "decrypt": {
+            "algorithm": "XOR",
+            "key": "demo_key_12b",
+            "iv": "",
+            "prefixBytes": 100
+          },
+          "aspect": "16:9"
+        }
+      }
+    },
+    {
+      "name": "decrypt 用 ivPrefixBytes（IV 前置 + AES-CBC，video_site_l同型）",
+      "expect": {
+        "ok": true,
+        "warnings": [],
+        "counts": {
+          "nodes": 1,
+          "depth": 1,
+          "images": 1
+        }
+      },
+      "card": {
+        "version": 1,
+        "root": {
+          "type": "image",
+          "src": "https://tp.example/contents/videos_screenshots/1/320x180/1.jpg.aes",
+          "decrypt": {
+            "algorithm": "AES-128-CBC",
+            "padding": "Pkcs7",
+            "key": "demo_key_16bytes",
+            "iv": "",
+            "ivPrefixBytes": 16
+          },
+          "aspect": "16:9"
         }
       }
     }

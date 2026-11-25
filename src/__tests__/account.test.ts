@@ -58,11 +58,11 @@ async function login(inputs) {
   $lib.http.setCookies('https://example.com', [{ name: 'session', value: inputs.user }])
   return { uid: 'u1', message: 'ok' }
 }
-async function fetchList() {
+async function fetchList(entry) {
   const c = $lib.http.getCookies('https://example.com')
   return { items: [{ id: String(c.length), title: c[0] ? c[0].value : 'none' }] }
 }
-async function fetchDetail(url) { return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
+async function fetchDetail(entry) { const url = entry.url; return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
 module.exports = { id: 'fake', name: 'fake', version: '1.0.0', fetchList, fetchDetail, getAccountSchema, login }
 `
 
@@ -95,8 +95,8 @@ describe("executeRun 'login' 动作 + 共享 cookie jar", () => {
 // name: n
 // version: 1.0.0
 // ==EndPlugin==
-      async function fetchList() { return { items: [] } }
-      async function fetchDetail(url) { return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
+      async function fetchList(entry) { return { items: [] } }
+      async function fetchDetail(entry) { const url = entry.url; return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
       module.exports = { id: 'nologin', name: 'n', version: '1.0.0', fetchList, fetchDetail }
     `)
     await expect(executeRun(file, 'login', undefined, { inputs: {} })).rejects.toThrow(/不支持 login/)
@@ -105,5 +105,44 @@ describe("executeRun 'login' 动作 + 共享 cookie jar", () => {
   it('未知动作报错信息含 login', async () => {
     const file = writeFile('fake.plugin.js', SHARED_PLUGIN)
     await expect(executeRun(file, 'bogus', undefined, {})).rejects.toThrow(/login/)
+  })
+})
+
+// 合成插件：图形验证码——getAccountCaptcha 现取图，答案随 login(inputs) 回传
+const CAPTCHA_PLUGIN = `
+// ==Plugin==
+// id: cap
+// name: cap
+// version: 1.0.0
+// ==EndPlugin==
+async function getAccountCaptcha(inputs) {
+  return { image: 'iVBORw0KGgo=', message: '账号: ' + (inputs && inputs.username || '') }
+}
+async function login(inputs) {
+  return { uid: 'u1', username: String(inputs && inputs.captcha || '') }
+}
+async function fetchList(entry) { return { items: [] } }
+async function fetchDetail(entry) { const url = entry.url; return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
+module.exports = { id: 'cap', name: 'cap', version: '1.0.0', fetchList, fetchDetail, getAccountCaptcha, login }
+`
+
+describe("executeRun 'captcha' 动作", () => {
+  it('分派到 plugin.getAccountCaptcha(inputs) 并透传当前表单值', async () => {
+    const file = writeFile('cap.plugin.js', CAPTCHA_PLUGIN)
+    const result = await executeRun(file, 'captcha', undefined, { inputs: { username: 'alice' } })
+    expect(result).toEqual({ image: 'iVBORw0KGgo=', message: '账号: alice' })
+  })
+
+  it('验证码答案随 login(inputs) 回传插件', async () => {
+    const file = writeFile('cap.plugin.js', CAPTCHA_PLUGIN)
+    const result = await executeRun(file, 'login', undefined, {
+      inputs: { username: 'alice', captcha: '8x2' },
+    })
+    expect(result.username).toBe('8x2')
+  })
+
+  it('插件未实现 getAccountCaptcha 时优雅报错', async () => {
+    const file = writeFile('fake.plugin.js', SHARED_PLUGIN)
+    await expect(executeRun(file, 'captcha', undefined, {})).rejects.toThrow(/getAccountCaptcha/)
   })
 })

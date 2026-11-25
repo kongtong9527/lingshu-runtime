@@ -1,8 +1,8 @@
 # 踩坑记录（插件侧）
 
-> 归属：`lingshu-plugin-dev` 技能的插件侧踩坑全文（70 条：症状 / 原因 / 修复 / 真实案例）。结论先行的速查索引见 `pitfalls-index.md`；新增条目先查两处去重（阶段 5），重复则合并。宿主侧坑见 devconsole/runtime docs，跨侧互引见文末「跨侧问题速查」节。
+> 归属：`lingshu-plugin-dev` 技能的插件侧踩坑全文（115 条：症状 / 原因 / 修复 / 真实案例）。结论先行的速查索引见 `pitfalls-index.md`；新增条目先查两处去重（阶段 5），重复则合并。宿主侧坑见 devconsole/runtime docs，跨侧互引见文末「跨侧问题速查」节。
 
-## 条目目录（70 条，按出现顺序）
+## 条目目录（115 条，按出现顺序）
 
 1. link 块传 `target` 会被宿主忽略（旧契约无此字段），详情页内跳要用它
 2. 渲染后 DOM 当 fixture 可能掩盖「数据全靠运行时接口」，在线实测为准
@@ -36,7 +36,7 @@
 30. Cloudflare `challenge-platform` 信标会注入正常页（已由宿主强特征集根治，勿在插件另写否定门）
 31. 按窗口计数烧声誉的站（同一窗口第二次请求必 403）：frx-director 一次拿全 + 一页一环境
 32. 详情页缺尾斜杠回首页的站：`fetchDetail` 入口必须补齐尾斜杠（历史入口形态）
-33. 页面通道必须消费 `context.page`，不得只从 URL 反解析页码
+33. 页面通道必须消费 `entry.page`，不得只从 URL 反解析页码
 34. 社交帖子卡作者链接取文本最长者（头像 fallback 同 href 干扰）
 35. 卡片三件套：根自带底 + 列容器显式左对齐 + 明图混排不断言加密
 36. 卡片内子行独立链接：逐行取 href 并给行节点绑 detail target（只取文本则冒泡进父列表）
@@ -51,12 +51,12 @@
 45. 详情库旧 CDN 下线：列表新域活、详情旧域 530，同路径换 host 即活（movie_site_a AV/动漫）
 46. 文本截断砍断 emoji 代理对：iOS 整页 3840「格式不正确」（video_site_d热门推荐）
 47. 私有（需登录）内容的空结果被误报成「站点改版」（KVS 站 kvs_site_a）
-48. 登录强制人机验证（reCAPTCHA）的站：账密路线不通，改走 Cookie 登录（KVS 站 kvs_site_a）
+48. 登录人机验证：图形验证码走 `captcha` 协议；reCAPTCHA 只能 Cookie 登录
 49. Cloudflare 邮箱混淆：用户名 `​.text()` 取到 `[email protected]` 占位符（静默假名）
 50. 封面缺失别留空：用**站点自带的**占位图（SVG 可用，位图优先）
 51. 块的翻页锚 `href="#videos"` 不是地址 ≠ 没有列表页（漏判 = 把站点能力丢掉）
 52. 索引页的「类型开关」是**换页**不是查询参数：内部键漏拦会静默返回未筛选结果
-53. 标签索引页的「服务端排序」别做成宿主硬编码（`TagContext.sort` 已退役）
+53. 标签索引页的「服务端排序」别做成宿主硬编码（旧的 `sort` 入参字段已退役）
 54. 首屏 HTML 页与翻页 AJAX 接口分离的站：cursor 必须拼到翻页锚的接口上
 55. 动图封面伪装成静态图：别信后缀与 Content-Type，按字节魔数判（iOS 只显首帧）
 56. 「解锁 VIP」类需求先判付费墙层级：前端字段驱动 ≠ 服务端鉴权（判定法：身份对照实验）
@@ -74,6 +74,51 @@
 68. 分区整块消失：聚合页的分区是**异构**的，单一映射器会把整块静默丢光（video_site_h原创页）
 69. 筛选参数「看着像」不等于生效：三点对照（无参 / 有效值 / 无效值），且别拿 total 当判据
 70. 服务端下发的 filter 对象不能整份照抄：里面混着**页级/广告键**，照抄即空列表
+71. 封面全白但图床 URL 是 200：图床只把**图片头**做了变换（前缀 XOR）
+72. 强登录接口的缓存 token 会失效：服务端用 1000/1002/6001/6020 表达未登录，要清缓存重登一次
+73. App 型 SPA 的导航分类在启动配置接口里下发：目录页别硬编码分类，排序档位/专题在列表响应上
+74. 条目缓存「删最早的」按对象键序写 = 实际删 id 最小的（整数键按数值升序枚举）
+75. 页面入口别写死 url 字符串：读 `entry.url`，`origin` 可缺（深链/外链/通知）
+76. 列表侧入口也收 `entry`，别再写 `(query, context)`
+77. 站点把卡片/详情 URL 形态改回来（`/video/<id>/<slug>/` → `/v/<id>.html`）：列表全 0 条、分页仍正常
+78. 封面/图片可能走独立「图片 CDN」且需逐路径签名：拿视频 CDN 拼未签名直链 → 新条目封面全裂
+79. 别把「相关/推荐」接口当单实体查找接口：换 id 返回同一批 = 全站固定榜，无 origin 的兜底要能独立验活
+80. 直播源先验流形态：HTTP-FLV / RTMP 宿主都播不了，别把「能列出」当「能播」
+81. 单分区首页别做 explore：判据是「分区数」，不是「条目数量」
+82. 阅读页原图要靠服务端重定向才能拿到：`pages` 直接给 API 原图地址，别拼 CDN 路径
+83. 详情预览网格只内联前 N 张页图：页数要从文案解析，别数 img
+84. CLI `search` 必须给查询词：仅筛选的搜索用空白词 `" "` 验证
+85. 同名品牌不同后缀可能是两个完全独立的站：先比对技术栈，别复用插件
+86. 末页之后回 404、而 404 正文里还有「随机推荐卡」：列表必须先按 HTTP 状态拦
+87. WordPress REST `_embed` 会把每条的术语整份内嵌：列表翻页别用它取封面
+88. WordPress 图集正文 `content.rendered` 就是整本原图：阅读页一次 REST 取齐，别逐页抓 `?gpage=N`
+89. WordPress 搜索页 504/超时 ≠ 没有搜索能力：先试 `/wp-json/wp/v2/search`
+90. 归档页的「推荐区块」与主列表同形：全局选择器会把推荐并进列表（翻页重复）
+91. 视频详情锁播放/无播放器 DOM 时，媒体地址可能在页面级 JS 配置里
+92. 多语言站的语言前缀读语言菜单，别按 URL 猜；默认语言可能无前缀
+93. 用 REST 术语表冒充「作者索引」：术语表含题材分类，条数比站点作者页多
+94. 列表迁 REST 前先核对卡片封面：`featured_media` 往往不是站点封面
+95. WordPress REST 术语名不跟随多语言：`lang` 参数 / Cookie / Accept-Language 都无效
+96. 父级分类归档页的卡片是子分类（作者），只认作品详情链接会整页 0 条
+97. WordPress 正文 `img src` 可能是缩略图：原图在 `srcset` 最大档，阅读页与详情预览都要取它
+98. 同一份 taxonomy 在页面里有多份 DOM（侧栏小部件 vs 主体筛选栏）：集合与字段不同，优先主体面板
+99. 漫画模板站可能承载视频作品：章节即剧集，slug 不可靠，按详情页 Type/题材判类型
+100. 浏览端点与搜索端点支持的筛选维度可以不一致：组合筛选没有服务端落点时要显式报错，别静默降级
+101. 单章本的 series 为空、series_id 是字符串 "0"：章节 id 用容器（专辑）id，"0" 是 truthy 不能当有效值
+102. 漫画章节列表常「最新在前」：取第 1 话要按话号最小/末条，别取首条
+103. 导航板块别写死静态表：站点改版会整批换 plateId（动态 tab 接口 + 前端域名白名单）
+104. 站点富文本字段可能被注入广告跳转脚本：展示前剥 HTML（正则要认引号属性值）
+105. 同站多内容模块各有独立的列表与搜索接口：别用一个搜索接口通吃（响应键可能是拼写错误、pageSize 不可信）
+106. 页面通道先按参数短路会被带同名字段的自定义列表页吞掉：路径判型必须排在参数兜底之前
+107. App 型 API 的签名文本按「裁掉 base 后的路径」拼：带前导 `/` 会静默回 `{code:200}` 空壳（manga_site_g）
+108. 章节标题自带「第N話」：再拼「第N话」前缀会重复（manga_site_g），用统一助手判重
+109. 详情页「单本 / 合集」双形态：合集章节目录服务端分页，只读首页会静默丢章
+110. 页面内嵌的 JS 对象不是 JSON：`initData({...})` 带尾逗号，`JSON.parse` 直接抛
+111. 图片 CDN 带时效签名（`verify=`）：去掉即 403，图序必须每次现取不能落盘
+112. check/canExclude 的排除值要映射到站点的独立排除参数，不是同 key 加 `-`
+113. `data-video` 属性名没变，值却从 m3u8 换成了播放接口地址
+114. 详情首章页数极大时，整章画廊会拖垮详情首屏与整个插件
+115. 阅读器一次并发拉完整章页，长章节会拖垮阅读页与整个插件
 
 ## 常见问题与踩坑记录
 
@@ -262,8 +307,12 @@ DevConsole 共享 jar 預熱後直連可能沾光，但 CLI 無 clearance 仍按
 403 = TLS 綁定或更嚴（徹底無解）。插件 UA 必須與 clearance 簽發 UA 一致才能沾光，
 換 UA 即失綁（video_site_f 插件固定 Firefox UA 即為此）。
 
-**硬關重抓分支的前提（video_site_f 2026-10 實證）**：iOS 唯一 WK→宿主 jar 拷貝原只在
-browser 腿內跑，可見驗證 Sheet 自己不寫 jar——直刪分支，驗證後純 `$lib.http`
+**別用首页 200 判定「UA 绑定」（manga_site_l 實證，2026-11）**：同一份 `cf_clearance` + 同 UA，
+curl 首页 200、分类页/详情页却全 403 挑战页——CF 可能只对特定路径或已缓存资源放行。
+定级实验必须打**目标业务页**（至少一个分类归档 + 一个详情页），首页 200 不能证明可直连；
+只测首页会误判成「UA 绑定、fixture 可 curl 直下」，实际仍是 TLS 绑定/更严。
+
+**硬關重抓分支的前提（video_site_f 2026-10 實證）**：iOS 唯一 WK→宿主 jar 拷貝原只在browser 腿內跑，可見驗證 Sheet 自己不寫 jar——直刪分支，驗證後純 `$lib.http`
 仍帶舊 jar 注定 403。硬關僅在宿主補齊兩件後才成立：① 驗證頁「已驗證」先回填
 落盤 + `execute` 起手合併；② http 腿每次記 UA 供驗證頁復用（clearance 綁 UA）。
 兩件見 ios `docs/http-bridge.md`「無 browser 腿亦回填」條，缺一即回退重抓形態。
@@ -277,12 +326,12 @@ video_site_f 標題無站名不適用）：403 + 無該串才判挑戰，403 + �
 **症状**：详情页的 `tags`、`recommendations` 块点击后跳到外站，没有在宿主（DevConsole / App）内打开对应的「列表预览」/「详情预览」。
 
 **根因（插件侧）**：宿主按 [`data-model.md`](data-model.md) 消费这两类块的 `url`：
-- `recommendations.content[].url` 必须是**详情页 URL**（即传给 `fetchDetail` 的那个 URL），宿主点击会调 `fetchDetail(url)`。
-- `tags.content[].url` 是**标签页链接**，宿主点击会回到 `fetchList` 并把 URL 的 query string 作为 `context.category` 传入。
+- `recommendations.content[].url` 必须是**详情页 URL**（即 `entry.url` 的那个 URL），宿主点击会以 `{ url }` 调 `fetchDetail`。
+- `tags.content[].url` 是**标签页链接**，宿主点击会回到 `fetchList` 并把 URL 的 query string 作为 `entry.category` 传入。
 
 所以插件要保证 url 自描述了「如何复现这次跳转」：
 
-1. **`fetchList` 必须从 `context.category`（组合查询字符串）解析参数**，而非读自定义的 `context.xxx`。例：
+1. **`fetchList` 必须从 `entry.category`（组合查询字符串）解析参数**，而非读自定义的 `entry.xxx`。例：
    ```javascript
    function parseCategory(category) {
      const raw = String(category || '').trim()
@@ -311,7 +360,7 @@ video_site_f 標題無站名不適用）：403 + 無該串才判挑戰，403 + �
 - **无对应列表页就不写**：宿主只认字段在不在，`viewMore` 缺失即不渲染按钮；写了却落不了地（站点该维度只有一屏、或翻页只在站点自己的 AJAX 里而插件没复刻通道）= 点开还是那几条的死「更多」。
 - **`viewMore.url` 必是真实页面**（落地页的「网站原页」按钮取它，合成地址会指向不存在的页）；通道标记/筛选参数进 `category`。站方「更多」是 AJAX 锚、`href` 不是地址时（KVS 站典型：`div#…_pagination > a[href="#more"]`），标准落法是 `url` = 当前详情页 + `category` 带通道选择器（如 `related=1`），由 `fetchList` 在该标记下复刻分页（kvs_site_a 案例；契约全文见 [`data-model.md`](data-model.md)「块级『更多』入口」）。
 
-**真实案例**：`short_site_b.plugin.js` 原本读 `context.label`（不存在，应为 `context.category` 解析），导致标签筛选失效；详情页标签当纯文本渲染。修复后从 `context.category` 解析 label，并新增 `tags` 块（url 补 `?label=`）。
+**真实案例**：`short_site_b.plugin.js` 原本读 `entry.label`（不存在，应为 `entry.category` 解析），导致标签筛选失效；详情页标签当纯文本渲染。修复后从 `entry.category` 解析 label，并新增 `tags` 块（url 补 `?label=`）。
 
 ### macCMS 影视站：`/show/` 筛选路由被 Cloudflare 拦截，分页别依赖它
 
@@ -361,6 +410,16 @@ video_site_f 標題無站名不適用）：403 + 無該串才判挑戰，403 + �
 **真实案例**：`manga_site_d.plugin.js`（WordPress joy5 主题）列表封面与详情封面均为
 `div[data-bg]`，curl 原文无 `style`，浏览器渲染后才有——按 `data-bg || style` 双通道后离线/在线一致。
 
+**属性名随机化形态**：Mirages 主题（short_site_a 等）把背景图写成
+`<div class="blog-background" x-bg-loader-url="...">`，属性前缀在 `x-bg-loader-url` /
+`z-bg-loader-url` 间按请求随机，且**站点改版会把旧形态整体换掉**（short_site_a 原为内联脚本
+`loadBannerDirect('...')`，2026-11 改为该属性，读脚本的提取函数静默返回空、列表封面全裂）。
+提取要按「随机前缀属性 → 内联 `style` 的 `url(...)` → 旧脚本」三段兜底，
+属性名以站点图片脚本里 `querySelectorAll` 的选择器为准（本例只有 x/z 两种）。
+**真实案例**：`short_site_a.plugin.js` 1.1.3→1.1.4（2026-11-09）：离线 fixture 与在线首页/分类/搜索
+三通道复验，封面 21/21、25/25、24/24 全部恢复；抽检 URL 用 `metadata.imageEncryption`
+（AES-128-CBC，ASCII key/iv）可解出 JPEG 头。
+
 **反向形态：lazy-load 会「删掉」SSR 的真值字段，同一份页面两态真值所在字段相反**。
 KVS 类站的 `img` 在 SSR 原文里是 `src="data:image/gif;base64,…"`（1px 占位）+
 `data-original="真图"` + `data-webp="真图"`；浏览器渲染（lazyload 执行）后 **`data-original`
@@ -400,6 +459,11 @@ KVS 类站的 `img` 在 SSR 原文里是 `src="data:image/gif;base64,…"`（1px
 （`url.268888.xyz`）、站内非数字路径（首页「热门口袋」卡 `/search/<词>/`）与站内广告
 同时落空，而黑名单会随广告商换域名过期。主机部分务必用**站点家族正则**而非单一 TLD
 字面量——单一 TLD 正是 manga_site_d 2026-10 全站 0 条的成因（见「站点迁移 canonical 域名」条）。
+
+**同一网格里还有两类「假卡」**：① **占位空格**——栅格凑数用的 `<a class="c-tile">` 没有
+`href`、里面只有空 `div`（manga_site_k 每页 72 张真卡 + 8 个空格），选择器必须带 `[href]`
+并按 href 形态白名单过滤，否则空卡进列表或直接把计数算错；② **站内登录/推广位**——
+`/auth/login?back=` 这类卡有 href 但不在内容路径下（同页仍在 `.gallery` 里），白名单同样挡掉。
 
 **真实案例**：`manga_site_d.plugin.js` 搜索页 18 张卡含 1 张站外推广卡，
 `contentIdOf`（`<站点家族域名>/<digits>/` 或 `/<digits>/` 才收）后稳定返回 17 条真内容。
@@ -565,6 +629,11 @@ GET /members/{id}/?mode=async&function=get_block
 `/categories|models|tags/{slug}/` 生效、图集索引 `/albums/` 也生效（且图集档位与视频档位不同：
 观看数是 `album_viewed` 不是 `video_viewed`）——故视频列表不声明排序组、图集声明。
 
+**同族（控件是 cookie 驱动）**：有的列表排序控件根本不走 HTTP 参数，而是 `onclick="sort_setting('album','ut_desc')"`
+写一个 cookie（manga_site_h：`Mpic_sortset_album`），页面重载时服务端「按偏好渲染」。实测带该 cookie 与
+`?s=ut_desc` 都不改变内容顺序（三档首条 id 相同）→ **同样不声明排序组**；判据仍是「换值后首条/条数是否变化」，
+不是「控件在不在」。
+
 ### 接口参数契约要在线复现验证，fixture 记录可能过期（movie_site_a labelId 案例）
 
 **症状**：iOS 端搜索页报「脚本错误：接口返回异常：{"returnValue":3,"msg":"标签ID不能为null！"}」；
@@ -575,7 +644,7 @@ Node 模拟器 `run <id> list`（无 `--category` 或 `--category "plate=4"`）�
 省略该参数 → 列表全挂。同站 `getSearchList` 则**不需要** labelId——先分清是哪个接口在报错再动手。
 
 **修复**：labelId 缺省时按板块默认标签兜底（movie_site_a：`PLATES` 表带 `defaultLabel`，`fetchVideoList`
-查表补参），任何入口（列表页、页面通道、搜索页联动）都不再省略。**验证**：`run <id> list` 无参 /
+查表补参；2026-11 改版后该表已换成 getNewTabList 动态下发 + 兜底快照，见 #103），任何入口（列表页、页面通道、搜索页联动）都不再省略。**验证**：`run <id> list` 无参 /
 `--category "plate=4"` / 各板块 category 全部返回条目；`--category "plate=4&label=0"` 应如实报错
 （无效值服务端同样拒绝，不冒充能力）。
 
@@ -688,12 +757,12 @@ v1.1.2）/ `video_site_a.plugin.js`（packed background 提取 + 短视频分支
 与契约 `type ExploreFeed = ExploreSection[]`（裸数组）严格对应。两类写法都会触发 `typeMismatch`／
 `keyNotFound`（用户侧即「格式不正确」）：
 1. 包信封：`return { sections }`（把内部变量名当返回结构）——对象解成数组直接失败；
-2. `viewMore` 传字符串 URL：`sections.push({ title, items, viewMore: urlString })`——Swift 期望
+2. `viewMore` 传字符串 URL：`sections.push({ groupName, items, viewMore: urlString })`——Swift 期望
    `PageJumpTarget` 对象（`{ action:'list', url }`），字符串解成对象失败。
 
 **修复**：
 ```javascript
-const section = { title: name, items }
+const section = { groupName: name, items } // 分区名走 groupName；title 只是旧插件迁移别名
 if (viewMoreUrl) section.viewMore = { action: 'list', url: viewMoreUrl } // 页面通道，勿传裸字符串
 sections.push(section)
 // ...
@@ -799,32 +868,32 @@ function normalizeDetailUrl(url) {
 **验证**：同一详情分别用有/无尾斜杠跑 `detail`，两者标题与章节数一致；
 再跑一章 `reading` 确认章节形态未被误改。
 
-**真实案例**：`manga_site_e.plugin.js`（2026-09：`fetchDetail("https://manga_site_e.com/novel115552")`
+**真实案例**：`manga_site_e.plugin.js`（2026-09：`fetchDetail({ url: "https://manga_site_e.com/novel115552" })`
 回首页标题 + 0 章节，加归一化后与斜杠形态同为 2 章节；版本 1.1.2）。
 
 **新站自查**：凡详情 URL 以 `/` 结尾的站，首版即加此归一化——不要等历史入口报障。
 
-### 页面通道必须消费 `context.page`，不得只从 URL 反解析页码
+### 页面通道必须消费 `entry.page`，不得只从 URL 反解析页码
 
 **症状**：从详情 `target:{action:'list',url}` 进的列表翻不到第 2 页——iOS
 侧初现为总页数=2 时无限复读第一页，宿主终结门收紧后则表现为直接停在第 1 页。
 
-**原因**：宿主把页码单独放 `context.page` 传，通道 URL 本身不带 `?page=`；
+**原因**：宿主把页码单独放 `entry.page` 传，通道 URL 本身不带 `?page=`；
 `fetchList` 若只从 URL 正则反解析页码（`/[?&]page=(\d+)/`），通道页恒为 1，
 第 2 页请求实际拉的还是第 1 页 URL。
 
-**修复**：先取 `pageNumber(context)`，通道 URL 无 page 参数且 `page > 1` 时按
+**修复**：先取 `pageNumber(entry)`，通道 URL 无 page 参数且 `page > 1` 时按
 该站形态拼翻页（query 拼 `?page=`/`&page=`，path 按站规则拼段）；URL 自带
 page 时以 URL 为准（与 anime_site_a 通道约定一致）。
 
-**真实案例**：`manga_site_c.plugin.js`（2026-09：作者列表 `context.url=/cn/artist/...`
+**真实案例**：`manga_site_c.plugin.js`（2026-09：作者列表 `entry.url=/cn/artist/...`
 恒取第 1 页；改后实网验证作者页 `--page 2` 回 `page:2`、首页第 1/2 页首条
 id 不同；版本 1.0.3）。
 
-**新站自查**：凡 `fetchList` 消费 `context.url` 的站，首版即用 `run <id> list
+**新站自查**：凡 `fetchList` 消费 `entry.url` 的站，首版即用 `run <id> list
 --url <通道URL> --page 2` 实网验证回包 `page:2` 且首条与第 1 页不同。
 
-**页面通道按 URL 分派时，判定必须只看 path——先剥掉协议+域名**。`context.url` 是**完整绝对地址**
+**页面通道按 URL 分派时，判定必须只看 path——先剥掉协议+域名**。`entry.url` 是**完整绝对地址**
 （`https://host/path/`），拿正则判形态时若直接对整串匹配（`/^\/tags\/?$/` 这类），
 `https://…` 开头一律不命中，全部落到「未知形态」兜底分支——表现是**入口页悄悄退化**：
 索引页被当视频列表解析（0 条）而不报错、该报错指路的页（标签索引/首页）静默走错分支。
@@ -897,7 +966,7 @@ if (rowUrl) row.target = { action: 'detail', url: rowUrl }
 
 **原因**：解析按页内下标 `i + 1` 生成 `rank`，丢了前面页累计条数。
 
-**修复**：解析函数收 `rankBase = (cur - 1) * perPage`（以服务端回包 `per_page` 为准），序号 `= rankBase + i + 1`；调用方两处（页面通道 `context.url` 与目录 `channel=rank`）均透传。
+**修复**：解析函数收 `rankBase = (cur - 1) * perPage`（以服务端回包 `per_page` 为准），序号 `= rankBase + i + 1`；调用方两处（页面通道 `entry.url` 与目录 `channel=rank`）均透传。
 
 **真实案例**：`video_site_g.plugin.js`（2026-09：新内容榜/账号榜 `parseRankContentCardsFromHtml`/`parseAccountCardsFromHtml` 首版页内 `i+1`；改后第 1 页 1、2，第 2 页 3、4；版本 1.4.1）。
 
@@ -1164,9 +1233,25 @@ curl 直取对照：HTTP **200**、标题与信息区齐全、`video_url` 出现
 `/albums/38062/hot-red-lingerie-for-eunji/` 详情与 `/videos/127967/…` 详情各一条 message；
 在线复核 + fixture 离线回归双跑，正常内容零误标）。
 
-### 登录强制人机验证（reCAPTCHA）的站：账密路线不通，改走 Cookie 登录（KVS 站 kvs_site_a）
+### 登录人机验证：图形验证码走 `captcha` 协议；reCAPTCHA 只能 Cookie 登录
 
-**症状**：插件 `login(inputs)` 提交账号密码，服务端**只**回验证码错误
+**先分类，两类处理完全不同**：
+
+- **图形验证码**（看图输字符/算术，服务端下发一次性图 + key）：**协议支持**。
+  `getAccountSchema()` 增 `captcha: { field, label, required? }`，并导出
+  `getAccountCaptcha(inputs)` 回 `{ image, message? }`（base64 可带 `data:` 前缀，或 http(s) 地址）；
+  答案以 `inputs[captcha.field]` 随 `login` 回传。key/表单令牌落 `$lib.storage`——取图与登录是两次
+  run，但共用宿主的同一个 cookie jar。旧宿主不认 `captcha` 时回退 `$lib.ui.showInputDialog({image})`；
+  后台续登（无表单）也仍走 `$lib.ui`。**真实案例**：`ccc.plugin.js` 0.2.0。
+  - **全站 Cloudflare（L3）站也能用**：iOS 的应用内验证把 `cf_clearance` 回填宿主 jar 后，
+    `$lib.http`（URLSession）可复用（2026-11 uaa 对照实验）；DevConsole/CLI 的 Node 直连仍 403，
+    插件要保留 **Cookie 直填逃生口**并如实报错。验证码图是二进制时用
+    `$lib.http.get(url, { responseType: 'base64' })`；服务端按会话 cookie 存答案的站
+    （uaa 是 `viewId`），取图与登录必须同一个 jar。**真实案例**：`video_site_m.plugin.js` 1.2.0。
+- **reCAPTCHA / hCaptcha**（第三方 token）：要浏览器执行 JS、人工点勾选框，**纯 HTTP 生成不了**
+  → 按下面这条改 Cookie 登录。
+
+**症状（reCAPTCHA 类）**：插件 `login(inputs)` 提交账号密码，服务端**只**回验证码错误
 （`{"code":"required","field":"code"}` / `{"code":"invalid","field":"code"}`），
 永远看不到「账号或密码错误」——用户以为自己密码填错，反复重试。
 
@@ -1347,18 +1432,18 @@ data-block-id="list_videos_private_videos" data-parameters="sort_by:post_date;fr
 模特另补 A-Z（`?section=A`，两侧同效）；回归锁直接断言**实际请求的 URL**（
 `/albums/models/?section=A`）而不是只看条数，就是为了防这一类静默错。
 
-### 标签索引页的「服务端排序」别做成宿主硬编码（`TagContext.sort` 已退役）
+### 标签索引页的「服务端排序」别做成宿主硬编码（旧的 `sort` 入参字段已退役）
 
 **症状**：所有 `kind:'tags'` 页签都显示一枚「默认/HOT/视频数」排序行——点它对
 kvs_site_b/manga_site_d/kvs_site_a **毫无反应**（那些站的 `getTags` 根本不读 `sort`），只有 video_site_b 有效。
 
-**原因**：那是宿主为单个插件写死的档位（iOS `TagServerSort` 枚举 + `TagContext.sort`
+**原因**：那是宿主为单个插件写死的档位（iOS `TagServerSort` 枚举 + 旧的 `sort` 入参
 字段），违反「不冒充能力」：插件没声明能力，宿主却渲染了控件。
 
 **落法**：标签索引页的页级筛选（含服务端排序）与其它目录页**同一条通道**——
 插件在 `Listing.filters` 里声明（排序就是一个 `key:'sort'` 的普通 `select` 组），宿主渲染、
-选中项与 `Listing.category` 合并成组合串，经 **`TagContext.category`** 回 `getTags`
-（与 `fetchList` 的 `context.category` 同口径）；`TagContext.sort` 与宿主硬编码排序行**已删除**，
+选中项与 `Listing.category` 合并成组合串，经 **`entry.category`** 回 `getTags`
+（与 `fetchList` 的 `entry.category` 同口径）；旧 `sort` 字段与宿主硬编码排序行**已删除**，
 勿回退。无 `filters` 的 tags listing = 纯标签云、零控件。
 
 **真实案例**：`video_site_b.plugin.js` 1.0.3（`views|videos` 改声明为 tags listing 的 `filters`）、
@@ -1452,6 +1537,59 @@ player_api）；③ CSS 去模糊 + 删限制文案。**只有 ② 是插件需�
 **真实案例**：`video_site_c.plugin.js` 1.0.0（video_site_c.com/zh；两档会员内容各 2 条样本，身份四值一致、
 `is_trailer` 是唯一开关；去掉后 4 档全量源，CDN 实拉 206；参考脚本 `ios151/Rewrite` 的 `video_site_c.lpx`）。
 
+#### 第三形态：门槛是「前端不发给你的请求参数值」（线路位次型）
+
+**症状**：游客详情恒为 `cdn_lines=[]`、`video_url=""`、`is_limit_over=1`，前端也因此不渲染
+线路选择器；抓包只能看到登录用户调 `switch_line(video_id, line_idx)`。参考脚本
+（`luestr/userscripts` 的 `video_site_l_adblock.user.js`）不改任何身份字段，只替页面**自己发起**
+同一条 `switch_line`，`line_idx` 填 2 就有流。
+
+**原因**：站点把「登录门」做成**前端不替游客发起请求 + 服务端按位次出流**——`switch_line`
+对身份零校验，`line_idx` 只是线路档位（0/1 对游客返「线路不可用」，2 出 HLS，3 也出流）。
+与第二形态的区别：不是「少传一个参数」，而是**猜一个参数值**。
+
+**落法**：① 读参考脚本时先看它**调了哪个接口、填了什么值**（这比身份四值对照更直接）；
+② 候选位次 = 详情下发的 `cdn_lines`（`is_default` 优先）→ 站点默认位次（本例 2）→
+`0/1/3/4/5` 去重补齐，逐个试，空地址/报错就换下一个；③ **`seg_skip_bytes` 必看**：>0 表示
+每段流首部有垃圾字节、要播放器主动跳过，宿主 AVPlayer 做不到——优先返回 `=0` 的线路，
+只有全是脏线路时才兜底返回并**在 `platform` 如实标注**；④ 不写登录门判定（`getToken()`
+不得参与 `fetchPlayUrl` 的放行），账号能力只作可选。
+
+**真实案例**：`video_site_l.plugin.js` 1.0.1（抽样 15/15 游客 `line_idx=2` 出流且
+`seg_skip_bytes=0`；`line_idx=0/1` 返回「线路不可用」；HLS master + AES-128 key + 分片直拉 200）。
+
+#### 第四形态：接口/SSR 已经把媒体地址直出，门槛只在播放器计时（试看型）
+
+**症状**：详情页有 `UAA_VIDEO_GATE.code=1`（注释写明「未登录，试看 60 秒后拦截」）与
+`/member/vip` 购买入口，但同一页面的 `window.UAA_MEDIA.videoM3u8` 已经是完整 m3u8；
+有声章节接口游客请求回 `{result:'success', code:1, msg:'请先登录', model:{url:'…mp3'}}`
+——**msg 说没权限，model 里地址照给**。参考脚本若去改会员字段，插件里无处落脚。
+（变体：漫画「注册会员」章节是**登录门**——游客 `window.UAA_LIMIT.code = 1` 只给前 2 页，
+带 token Cookie 后 `code = 0` 整章下发；不带登录态复测就会把登录门误判成服务端截断。）
+
+**原因**：站点把「VIP/登录门」做在**播放器行为**上（计时器、弹窗、按钮隐藏），
+服务端并未按身份裁剪媒体地址（视频/有声）；与前三形态的区别是**根本不用猜参数、
+不用改字段，地址已经在响应里**。小说是反例：会员章节正文被服务端截断；漫画则要
+**先带 Cookie 复测**（游客 2 页、登录后整章），别把登录门当成不可解锁。
+
+**落法**：① 先找「媒体地址所在的变量/字段」而不是找「会员字段」——视频看内联
+`UAA_MEDIA`/`player_*`，有声看章节接口的 `model.url`；漫画看 `UAA_LIMIT.code`：
+非 `0` 先按登录态复测，带 token 后仍非 `0` 才是付费/VIP 门；游客 2 页不是解析漏图；
+② 有地址就直出，**不读 code/msg/gate 做放行判定**（`code=1` 在游客态对免费片也是 1，
+拿它当 VIP 判据会把免费内容误标）；③ 用户可见处如实标注（列表 `vip/price` 角标 +
+详情状态块）；④ 服务端真截断的频道（本例小说正文）如实提示「登录后阅读全文」，
+并给 Cookie 登录能力，不伪造正文或图片。
+
+**伪装扩展名的 HLS 分段**：VIP 视频 m3u8 的分片可能是 `.jpg` 后缀、响应
+`content-type: image/jpeg`，但字节头 `0x47` 是 MPEG-TS。**别按后缀/content-type 丢弃或改链**——
+`video.url` 仍给原始 m3u8，宿主 HLS 代理按字节交给 hls.js/AVPlayer 解码（实测站点自身
+hls.js `readyState=4`、`duration=1489s` 正常加载）。
+
+**真实案例**：`video_site_m.plugin.js` 1.1.2（UAA；VIP 视频 `id=11302298, price=3` 匿名列表/详情直出
+m3u8；漫画游客免费第 1 话 24 页、付费第 5 话「注册会员」仅 2 页且 `UAA_LIMIT.code=1`，
+带 token Cookie 后同一话 18 页、`code=0`（账号余额 0.00，证明是登录门不是付费门）；
+有声 `/audio/intro/chapter` 游客回 `msg=请先登录` + `model.url`；小说会员章仅试读）。
+
 
 ### 同站多 API 镜像（v2.a/v2.b/…）：插件要顺序故障转移，别写死一个域名
 
@@ -1471,6 +1609,24 @@ HTML 错误页，状态码仍是 200）。全失败才抛错，错误信息带�
 **真实案例**：`fleet_site_a.plugin.js` 1.0.0（8 个镜像：`v2.fleet_site_a.com` / `v2.fleet_site_a.net` /
 `v2.fleet_site_a.example` / `v2.fleet_site_a.example` / `v2.fleet_site_a.example` / `v2.fleet_site_a.com` / `v2.fleet_site_a.example` /
 `v2.fleet_site_a.example`）。
+
+**2026-11 补充（manga_site_b 实测，防四类误判）**：
+
+1. **故障转移必须落在每个请求上，不能只「启动时选一个 base」**：同一站的多条线路**部署可能不一致**——
+   manga_site_b 的 `/novelchapters` 在 4 条线路里 3 条回 HTTP 500（空 body）、只有 1 条正常。启动测速选出的
+   「最优线路」对其余端点可能恰是坏的那条；请求级逐条 try 才能既快又全。
+2. **业务错误不要换线**：响应已成功解密、`errorMsg` 是业务语义（密码错误/参数错误）时直接抛出
+   （给 Error 打 `noRetry` 标记），否则一次密码错误要等 N 条线路各超时才报。换线只针对
+   「拿不到可解析响应」——网络失败、非 200、非 JSON、解密失败。
+3. **线路表本身会整体腐烂，要远程刷新 + 失败自愈**：manga_site_b 旧硬编码域名 2026-11 已全部被劫持
+   （200 + 广告跳转 HTML）。落法：远程加密端点（多镜像）→ 解密取 `Server` 列表 → 按 TTL 缓存到
+   `$lib.storage`；全部线路失败时**强制刷新一次再试一轮**（只重试一轮，防死循环）。硬编码列表只当
+   「远程也拿不到」的最后兜底，且别在刷新失败时把兜底写进缓存（会覆盖掉未来的好数据）。
+4. **粘性「上次成功线路」要随用户选线失效**：把 lastGood 和当时的线路设置值一起存，设置值变了就
+   忽略 lastGood；否则用户切了线路却仍被粘在旧线路上。
+
+同类信号：失活镜像常回 `200 + HTML`（非 JSON）、`200 + {"code":401,"errorMsg":"Not legal request."}`
+或 `500` 空 body——换下一条即可，别当站点改版去改解析。
 
 ### CryptoJS passphrase 加密的响应：密文是 OpenSSL 格式，Node 侧别直接丢给 createDecipheriv
 
@@ -1521,6 +1677,17 @@ key/iv 由 `EVP_BytesToKey(password, salt)` 派生——**MD5 迭代**，前 32 
 **真实案例**：`fleet_site_b.plugin.js` v1.1.0（从共享 bundle 的 6 张配置表求并集得 61 个候选，
 兜底指纹比对后 **60 个有效、仅 `91original`（91原创）无效**，已剔除；脚本
 `_fixtures/fleet_site_a/family/type-validate.mjs` 可复跑）。
+
+**2026-11 补充（manga_site_b 子分类实测，兜底形态的另外两张脸）**：
+- **无效值可能回落到「父级」而不是默认池**：`c=another_zzz` 回落到父分类 `another`
+  （HTTP 200 + 满页数据，`total` 同为 10000 封顶，与有效值只差内容）。所以候选值要和
+  **它的父级**比指纹，不能只跟「随机无效值」比。
+- **首页指纹会骗人，必须深页比对**：`another_3d` 第 1 页与父级完全同指纹（排序重合），
+  page 3 才分道——真值；`doujin/single/short_no_mosaic` 三个候选 page 3/6 全同父级——假值
+  （官方 `/categories` 列了、后端未实现）。`total` 常被截在 10000，条数与 total 都不能当判据。
+- 官方可能有**权威分类树端点**（manga_site_b `/categories` 下发 `sub_categories` 的 CID/slug），优先于
+  前端筛选 JSON（reader_app_a `filters.json` 缺 `manga_site_b去碼`）；但「官方列了」≠「后端实现了」，
+  候选仍要按 id 深页验活才算数。
 
 ### 「页面即接口」站：同一个 URL 两副面孔，判别开关是**请求头**而不是请求方法
 
@@ -1871,3 +2038,930 @@ for (const b of resp.data) console.log(b.id, b.name, b.style, b.route, b.items.l
 
 **真实案例**：`video_site_h-vlog.plugin.js` 2.3.0（夹具 `movie-tag-detail-72.json` 的 filter 带
 `position`；`tag_id=72` 带 `position=movie_info` → 0 条、`position=normal` → 4242 条）。
+
+### 封面全白但图床 URL 是 200：图床只把**图片头**做了变换（前缀 XOR）
+
+**症状**：列表/详情封面**全部**加载不出来（iOS 常驻占位/失败态、DevConsole 空白），但
+`curl` 图片 URL 返回 200、体积正常、`Cache-Control` 齐全；`Content-Type` 是
+`application/octet-stream`，下载后 `file` 报 `data`、首字节不是 `ffd8ff`。
+
+**原因**：站点在**客户端**做图片解混淆——前端从不把原 URL 直接塞 `<img src>`，而是
+`fetch → arrayBuffer → 变换 → Blob → URL.createObjectURL`。community_site_a 的变换 `rd()` 是：
+没有图片魔法头的数据，把**前 100 字节**与 `demo_key_12b`（`Va.image_decrypt_key`）循环
+异或、其余字节原样。整图并不是真加密，只是头部被打乱，所以宿主常规解密器与解码器都拿不到图。
+
+**修复**：插件**不要**改写图片 URL，也不要伪造成明文（无法从 URL 表达）；在列表项与详情的
+`metadata.imageEncryption` 声明前缀解混淆参数，宿主解完就是标准 JPEG：
+
+```javascript
+metadata.imageEncryption = {
+  algorithm: 'XOR',
+  key: 'demo_key_12b',
+  iv: '',            // XOR 不用 IV，但字段不可缺失
+  prefixBytes: 100   // 只异或前 100 字节；0/缺省 = 全量
+}
+```
+
+判定证据链：`xxd -l 6` 看到 `00112233 793d`，按 100 字节异或后 `file` 认出
+`JPEG image data`（1280×720，与 `coverWidth/coverHeight` 一致）。宿主侧语义见
+同目录 `image-encryption.md` 的 `XOR` 小节（iOS `ImageDecryptor.xorPrefix` 与
+DevConsole `proxy.ts` 同实现）；同类站直接复用该能力，**勿往宿主加站点分支**。
+
+**真实案例**：`community_site_a.plugin.js` 1.0.1（分析记录见
+`_fixtures/community_site_a/analysis.md` §6；首版漏了这条 → 列表封面全白，iOS 复验截图才暴露）。
+
+### 强登录接口的缓存 token 会失效：服务端用 1000/1002/6001/6020 表达未登录，要清缓存重登一次
+
+**症状**：同一份代码，首次跑通；隔一阵再跑（或换网络/换设备）列表全空，
+错误是看起来像业务异常的 `code 1002`（有时 msg 是「无token」、有时 msg 为空），
+而把设置里粘贴的手动 token 换新就恢复正常。更隐蔽的一种：**离线 fixture 跑过一次后**，
+在线调试的所有强登录接口都回 `1002`——因为 fixture 里的假 token 被写进了宿主的持久 storage。
+
+**原因**：插件把登录 token 缓存进 `$lib.storage`，服务端对「过期 / 被回收 / 非法」的 token
+不一定回 401，而是沿用业务 code：community_site_a 的社区/搜索回 `1000`（未登录）或
+`1002`（`data:null`，msg 有时是「无token」）；`media/play` 回 `6001`；H5 出流接口回 `6020`。
+插件若只在「没有缓存」时才重新登录，一旦缓存里躺着失效 token 就永远拿它去撞墙。
+
+**修复**：把「带 token 的请求」收敛成一个入口，命中认证类 code 时**清缓存重登一次**再试；
+手动粘贴的 token 失效则不要静默重登，而要明确提示「网页端 token 可能已过期，请重新复制」：
+
+```javascript
+const AUTH_ERROR_CODES = [1000, 1001, 1002, 6001, 6020]
+const isAuthError = (json) => Boolean(json && AUTH_ERROR_CODES.indexOf(Number(json.code)) >= 0)
+
+async function apiWithToken(path, body, feature) {   // 社区/搜索/帖子详情统一走这里
+  const manual = manualToken()
+  let token = await requireToken(feature)            // 手动 token → 缓存 token → 游客登录
+  let json = await apiPost(path, body, token)
+  if (!isAuthError(json)) return json
+  if (manual) throw new Error(`${feature}失败（code=${json.code}，网页端 token 可能已过期）…`)
+  clearToken(); token = await requireToken(feature)  // 游客 token 失效：清掉重登一次
+  json = await apiPost(path, body, token)
+  if (isAuthError(json)) throw new Error(`${feature}需要登录…`)   // 仍失败 → 给可操作提示
+  return json
+}
+```
+
+判别小抄：同一个接口「带手动 token 成功、带缓存 token 回 1002」= 缓存失效（走上面的自愈）；
+「两种 token 都回 1002、服务端 msg 有 `无token` 字样」= 请求头没带上（签名/Authorization 拼错）。
+
+**附带纪律**：CLI 的 `$lib.storage` 落在 `runtime/.lingshu-storage.json`（跨 run 持久），
+**离线 fixture 会写假 token 进去**。在线复验前先清对应键（community_site_a 是 `qys_*`），
+别把「fixture 假 token」误诊成服务端鉴权变更。
+
+**真实案例**：`community_site_a.plugin.js` 1.1.0（社区列表/搜索/帖子详情/播放；分析记录见
+`_fixtures/community_site_a/analysis.md` §7/§9/§11）。
+
+### App 型 SPA 的导航分类在启动配置接口里下发：目录页别硬编码分类，排序档位/专题在列表响应上
+
+**症状**：站点主页顶部有十几个分类（最新/推荐/国产/…），插件 `getListings()` 却只硬编码了
+推荐频道的几档排序；用户反馈「listings 只有 4 个」。逐条抓包也找不到「分类列表接口」——
+因为分类**不是**列表接口返回的，而是 App 启动配置下发的。
+
+**原因**：这类站（Vue/React SPA + 自研 App API）把导航放在 `GET /api/app/ping/config`
+之类的启动配置里：`homeCategory[]`（主页分类 id/name）、`lldCategory[]`（暗网入口）、
+`communityCategory[]`（社区大厅）、`shortCategory[]` 等，一起下发给客户端渲染导航。
+另外每个分类的**排序档位**（`childInfos[{name,sort}]`）和**专题**（`topicInfos[{id,name}]`）
+是挂在「该分类的列表响应」上的，不在配置里。
+
+**修复**：
+1. `getListings()` 以配置接口的动态分类为准（名称/顺序原样透传，别自己造中文名），
+   配置不可用时回落内置快照（id 会变，快照只是兜底）。
+2. 分类级筛选（排序/专题）用 `pageSize=1` 的列表请求并发预取：15 个分类
+   `Promise.all` ≈ 1s，缓存在 `$lib.storage`（TTL 6h）；任一失败只影响该分类。
+3. 档位**逐分类不同**（community_site_a 的 3/4/5/6 混用），别把一个分类的 `childInfos` 复制给全站。
+4. 列表接口多数**免登录**，社区/搜索才是强登录——listings 里不要把「社区」当普通列表许诺，
+   无 token 时给可操作错误（见上一条）。
+
+**真实案例**：`community_site_a.plugin.js` 1.1.0（`ping/config` 的 `homeCategory` 14 个分类 +
+`lldCategory` 暗网 + `communityCategory` 社区；分析记录见 `_fixtures/community_site_a/analysis.md` §8）。
+
+### 条目缓存「删最早的」按对象键序写 = 实际删 id 最小的（整数键按数值升序枚举）
+
+**症状**：目录页列表正常（封面/标题都在），点进详情却报「列表缓存缺失」类错误；**只有某些分类**
+（通常是 id 小、内容老的分类）复现，其他分类都好好的。清缓存重进又能好一阵，浏览几个分类后复发。
+
+**原因**：插件用 `$lib.storage` 存「列表条目 → 详情复用」的缓存，超上限时按
+`Object.keys(cache).slice(0, keys.length - limit)` 删。缓存键是纯数字 id 字符串时，
+**JS 对象的整数键恒按数值升序枚举**，与写入先后完全无关——于是「删最早的 N 条」实际变成
+「删 id 最小的 N 条」。站点新内容 id 大（≈90 万）、老片源 id 小（≈11 万），一轮浏览十几个分类
+就超过上限，小 id 分类刚写进缓存就被下一批挤掉；详情页拿不到条目，兜底又只扫了首页 → 必失败。
+
+**修复**：
+1. 每条缓存写 `__ts`（写入时间），超限时按 `__ts` **升序**淘汰；读取命中时刷新 `__ts`
+   （访问即续期，真 LRU）。老版本留下的无 `__ts` 条目按 0 处理，自然优先淘汰。
+2. 上限要按「一轮浏览总量」估：16 个目录页 × 22 条 ≈ 352，取 600 留两轮余量。
+3. 详情缓存缺失时按 `最近浏览的列表上下文`（分类/专题 + 排序 + 页码）回查原列表，
+   再退到站点的**详情接口**（community_site_a 是 `POST /api/app/media/play {id}`，
+   站点自己的详情页就用它，返回 `mediaInfo`，付费条目也带完整 `videoUrl`）。
+4. 报错文案给可操作路径（回列表重进 / 粘贴网页端 Token），别写「首页前两页未命中」这种内部细节。
+
+**排查口径**：真机/模拟器里把 App 容器的 `.lingshu-storage.json` 拉出来，看缓存条数是否顶到上限、
+目标 id 在不在、各条目有没有 `__ts`；再对照同一分类第 1 页的实时 id，看被淘汰的是不是「id 最小」那批。
+
+**真实案例**：`community_site_a.plugin.js` 1.1.1（真机「动漫」详情报缓存缺失，缓存恰好 300 条、
+动漫第 1 页 22 条全被挤掉；分析记录见 `_fixtures/community_site_a/analysis.md` §12）。
+
+### 页面入口别写死 url 字符串：读 `entry.url`，`origin` 可缺（深链/外链/通知）
+
+**症状**：详情/阅读/播放恒报错或返回空页，CLI 离线却正常；深链、外链、通知进入同一页直接抛
+`TypeError`（「页面加载失败」），从列表点进去反而没事。插件里找不到站点改版的痕迹。
+
+**原因**：三个页面方法只收一个 `PageEntry` 对象（不再收裸 URL 字符串），插件若还在
+按旧契约写：
+1. **写死/拼 url 字符串**：`String(entry)` 得到 `[object Object]`、`entry.startsWith(...)` 直接抛错；
+   或者把站点地址硬编码进代码，绕开宿主传的 `entry.url`，深链/换域名立刻错。
+2. **把 `origin` 当必给**：深链、外链、通知、观看历史恢复都没有「被点对象」，`entry.origin` 是
+   `undefined`，`entry.origin.value.metadata` 就是 TypeError 抛到宿主；从列表点进去（有 origin）
+   却一切正常——所以只在实机深链路径复现。
+
+**修复**：
+1. 三个方法统一 `(entry)`，第一行 `const url = String((entry && entry.url) || '')`，之后一律用 `url`；
+   不再出现旧形参名或写死的站点地址。
+2. 要上下文时先判空：`const origin = entry && entry.origin`、
+   `const meta = (origin && origin.value && origin.value.metadata) || {}`；
+   **拿不到就走 url-only 路径降级**（再抓页面/站点兜底接口），不许抛错。
+3. 需要的私有字段在**产出可点对象时**就写进它的 `metadata`（`ListItem`/`EpisodeItem`/`ChapterItem`/
+   `JumpItem`/`video`·`link` 块），宿主只搬运不解析，点它跳转时随 `origin.value.metadata` 回来；
+   别往 URL 里编参数、也别靠落盘缓存回查（上一条就是这类缓存绕路引出的 bug）。
+4. 三条路径都要验：`lingshu run <id> detail <url>`（默认只传 `{ url }`）、
+   `--entry '{"origin":{"kind":"episode","value":{"title":"1","url":"…"}}}'`（带 origin）、
+   以及深链/外链实机进入（无 origin）。
+
+**真实案例**：迁移（2026-10，32 个插件 + 40 余处测试夹具一次性改 `PageEntry`）：
+community_site_a 旧版因拿不到列表条目上下文，维护过 `qys_media_cache_v1` 媒体缓存与「最近列表上下文」
+回查（LRU 淘汰写错即报「列表缓存缺失」，见上一条）；迁移后播放参数直接读
+`origin.value.metadata.media`，缓存整段删除。
+
+### 列表侧入口也收 `entry`，别再写 `(query, context)`
+
+**症状**：`search` 恒返回空、或拼出的搜索 URL 里是 `[object Object]`；`fetchList`/`getExplore`/`getTags`
+拿不到 `page`/`category`，分页与筛选在真机上全失效（CLI 只报「未解析到内容」）。插件里还留着
+`function search(query, context)`、`context.category`、`context.page` 这类读法。
+
+**原因**：把列表侧四个入口也统一成 `PageEntry`——宿主只传**一个对象**，搜索词在 `entry.query`
+（不再是第一参 + 第二参的 `(query, context)` 双参）。按旧签名写时：`query` 收到整个对象
+（`String(entry)` → `[object Object]`，拼进 URL 必然搜不到），`context` 恒 `undefined`，
+所有 `context && context.x` 永远走兜底。
+
+**修复**：
+1. 四个入口首参统一 `(entry)`：`fetchList(entry)` / `search(entry)` / `getExplore(entry)` / `getTags(entry)`；
+   不再出现 `(query, context)` 双参或裸 `context` 形参。
+2. `search` 首行 `const query = String((entry && entry.query) || '')`；其余字段照旧
+   `entry.page` / `entry.category` / `entry.channel` / `entry.cursor`，一律 `entry && entry.x` 防御
+   （旧宿主可能传空，`minRuntimeVersion` 之外再兜一层）。
+3. **宿主恒传对象**：没有任何参数也收到 `{}`（`fetchList({})` / `getExplore({})` / `getTags({})`），
+   「无参 = 站点默认页」路径必须保留、不许抛错；缺字段只能降级。
+4. 验证：`lingshu run <id> search "词"`（词进 `entry.query`）+ `lingshu run <id> list`（空对象）、
+   `tags` / `explore` 各跑一次无参形态。
+
+**真实案例**：迁移（2026-10，32 插件 77 个列表侧入口：32 `fetchList` + 27 `search` +
+13 `getExplore` + 5 `getTags`）：search 从双参合并为 `(entry)` 并改读 `entry.query`；
+漏改的入口不是报错而是**静默空结果**，靠逐个跑 CLI 动作才暴露。
+
+### 站点把卡片/详情 URL 形态改回来（`/video/<id>/<slug>/` → `/v/<id>.html`）：列表全 0 条、分页仍正常
+
+**症状**：所有列表**同时**空掉（频道 / 搜索 / 首页分区 / 详情相关推荐），日志打「未解析到影片列表，
+页面结构可能已变化」；但 `pagination.totalPages` 照常解析出真实页数，curl 看页面**卡片一张不少**、
+选择器明明命中。详情页若能直连 URL 打开则正常（不报错、只是 `metadata.videoId` 为空、推荐块消失）。
+
+**原因**：id 提取正则把 **id 后的终止符写死**成 `(?:\/|$)`——`/\/video\/(\d+)(?:\/|$)/`。站点把 URL 形态
+从 `/video/<id>/<slug>/` 改回 `/v/<id>.html` 后，数字后面是 `.` → 正则不匹配 → `parseCard` 拿不到 id
+就 `return null`，**每一张卡片都被静默丢弃**。选择器、封面、标题、时长全没坏，坏的只是 id 断言；
+分页器不走 id，所以照常出数。KVS 站主题来回切（新主题上线 → 回退/AB）时尤其常见，
+同一个站两套形态可能并存，别假设「改过一次就稳定」。
+
+**判定（30 秒二分）**：页面卡片计数 ≠ 插件 `items` 时才怀疑选择器；**卡片在、`items` 空** = 匹配这关坏了。
+逐层打点：先数 `$('.item a[href*="/v/"]').length`（应等卡片数），再数 `extractVideoId` 命中数（会掉到 0）。
+**「0 条但分页正常」= 拉取成功、匹配失败**（与「站点迁移 canonical 域名」同族指纹）——
+先查 URL 形态 / id 断言，**别**当成 DOM 改版去重写选择器。
+
+**修复**：id 的终止符别断言单一形态，用前瞻收口：`/\/(?:video|v)\/(\d+)(?=[/?#.]|$)/`
+（吃 `/`、`?`、`#`、`.html`、行尾）；id 助手**只留一处**，列表 / 搜索 / 首页分区 / 相关推荐 / 详情元数据
+全部走它（详情页的 `metadata.videoId` 与相关推荐块同时恢复，是「一改全好」的指纹）。
+
+**回归**：换形态时**先拿旧 fixture 跑一遍再替换成新样本**（验证双形态兼容），然后在线跑
+频道 / 搜索 / 标签 / 详情各一条——这类「在线才现形」的形态变更，只跑 fixture 会漏。
+
+**真实案例**：`kvs_site_b.plugin.js` v1.2.3（2026-10-24：站方把 `/video/<id>/<slug>/` 回退为 `/v/<id>.html`，
+全站列表 0 条；改前瞻后频道/搜索/标签列表各 24 条恢复、`listings` 5 叶子全绿；
+`_fixtures/kvs_site_b/*.html` 已按新形态刷新，旧形态在本机回归通过后替换）。
+
+### 封面/图片可能走独立「图片 CDN」且需逐路径签名：拿视频 CDN 拼未签名直链 → 新条目封面全裂
+
+**症状**：列表最前面几条（刚发布、宿主图片磁盘缓存里没有记录的条目）封面是灰块/失败态，
+后面的（旧条目、缓存命中过）正常；DevConsole 里时好时坏、换网络/等一会儿又变，像「图片随机加载失败」。
+站点自己的网页一切正常。
+
+**原因**：站点把**图片**与**视频**拆成两套 CDN 线路接口，并且图片走**逐路径签名**：
+
+- 视频线路：`GET /api/v2/home/public/cdn/index`（`videoUrl` 常见 `example.com` 这类 Byte CDN）
+- 图片线路：`GET /api/v2/home/public/cdn/image/index`（`picUrl` 是另一台图床 + `bucket`）
+- 图片签名：`POST /api/v2/home/user/cdn/sign`，body `{paths:[...]}`，返回 `{list:[{path,url}]}`
+
+插件拿视频域 + `bucket` 拼**未签名**直链时，CDN 会按 IP 限速/鉴权拒绝：视频域回
+`302 http://www.js96110.com.cn`（响应头 `x-exception-info: rate limit by download speed limit`），
+图片域回 `403`（`x-exception-info: deny by url auth`）。宿主把 302 跟到底只拿到反诈页 HTML，
+解码必然失败 → 表现为「封面无法加载」。**新条目没有磁盘缓存托底，所以只有最前面几条中招**，
+极易误判成「前 N 个卡片布局/懒加载 bug」。
+
+**判定（一次就能确认）**：`curl -I` 插件产出的封面 URL，看 `x-exception-info` / `location`；
+或对比浏览器 `net_list` 里站点自己请求的 `<img src>`——签名形态长这样：
+
+```
+https://<图片域>/<yyyymmddHHMM>/<32位hex>/<bucket>/uploads/file/20261024/<id>_compress.jpg.enc.js
+```
+
+站内 JS 里对应的是 `signImagePaths`（`POST main.user.cdn.sign`）与 `getImageCdnLines`
+（`main.public.cdn.image.index`），SPA 客户端只缓存 30s，签名过期后同样 403。
+
+**修复**：
+
+1. 线路用**图片专用**接口，基座 = `picUrl` + `/` + `bucket`（别再读 `cdn/index` 的 `videoUrl`）。
+2. 签名入参是**最终请求路径**：含 `bucket`、且后缀已经拼好——`bucket/uploads/.../x.jpg.enc.js`
+   （站点的 `imgShowType:'js'` 形态；非 `.enc` 的明图路径原样签）。
+   **先签 `.enc` 再拼 `.js` 会 403**，签名覆盖了后缀。
+3. 最终地址 = `图片域 origin` + `/` + 返回的相对 `url`（站点把签名结果按同 origin 解析）。
+4. **一次收集本批路径、只签一次**（一页 20 条、探索 18×10 条）；逐张签既慢又更容易撞限速。
+5. 签名失败降级为图片域未签名直链（会 403，但 URL 形态正确、便于日志定位），**别静默丢封面**。
+
+**红线**：签名前缀不是「可选优化」，是这些图的唯一合法形态；别把视频域给封面、别先签后拼后缀、
+别逐张签。图片域/桶名从接口取，别硬编码（换线路即失效）。
+
+**真实案例**：`movie_site_b.plugin.js` v1.1.3（2026-10-24：listings「热门推荐」最前 4 个新条目封面加载失败，
+追到视频域未签名直链被 302 反诈页；改图片线路 + `coverResolver()` 批量签名后，
+热门 20 条 / 探索 180 条 / 详情海报+组图+相关推荐全部 200 且首字节为 `ffd8ff`）。
+
+### 别把「相关/推荐」接口当单实体查找接口：换 id 返回同一批 = 全站固定榜，无 origin 的兜底要能独立验活
+
+**症状**：同一个源，**从列表点进详情一切正常，只有深链/收藏/历史恢复（没有 origin）必报
+「不存在/已下架/已下播」**；详情动作只发了一个请求，看起来像「实体真没了」，可回列表点同一张卡又活得好好的。
+实体是直播时最容易被当成「站点本来就随时下播」放过去（房间确实会掉线）。
+
+**原因**：插件把「无 origin 兜底」压在 `<模块>/recommended {id}`（或 `like`/`related` 这类接口）上，
+**假设返回里含当前实体**。实际这类接口常是「全站热门/相关榜」：`id` 只参与相关度排序、甚至完全被忽略，
+命中纯属巧合。community_site_a 直播（2026-10）：`live/recommended {id}` 用 454 个在线房间对拍，
+**换不同 id 返回的 20 条 id 与顺序完全一致**；推荐分区当时共 94 个房间，只有恰在热门 20 里的才「含自己」。
+旧兜底注释写的是「2026-10-21 实测首条即自己」——一次抽样命中被当成了接口契约。
+
+**判定（30 秒）**：拿两个**确定在线但不同频道/不在首页**的实体 id，各调一次兜底接口，
+比对返回的 id 集合——**完全相同 = 固定榜，不能当查找接口**。再用「带 origin 能进、url-only 不能进」
+二分：只有 url-only 坏 → 本坑（兜底路径坏了，不是实体下线）；两者都坏 → 先查 id 提取（第 64 条）。
+
+**修复（顺序固定）**：
+
+1. 有 origin 就用 origin（列表点进来永远走这条，别动）。
+2. 无 origin 时先试真实数据接口（推荐列表里找自己），**命中才用它的真字段**。
+3. 再退到**能独立验活**的兜底：从 id 推导出可访问的地址（播放清单/详情页），探一次——
+   `200` + 内容特征 = 实体在；`404/410` = 真没了；**其他状态/探测失败不断言**，
+   按在播/可用放行（误杀可播实体比漏杀更坏，同 懒解析口径）。
+   推导不出来就老实报错，但文案只能写「拿不到」，别断言「已下播/不存在」。
+4. 兜底拿不到展示字段（昵称/封面/观看数）时，从 `entry.origin` 的合成行补
+   （收藏/历史恢复时宿主会存 `title`/`coverUrl`），别让详情页秃掉。
+
+**红线**：`origin` 缺失是常态，**兜底必须仅凭 `entry.url`（里的 id）能验证实体是否存在**；
+「推荐接口里没有」不等于「实体不存在」。
+
+**真实案例**：`community_site_a.plugin.js` v1.2.1（2026-10-27）。直播详情没有单房接口，旧兜底只看
+`live/recommended`；收藏/历史进入时在线房间被误报「已下播或不存在」。改 `recoverLiveRoom`：
+推荐命中优先，否则由房间 id 推导第三方 CDN master 地址（`<cdn>/hls/<id>/master/<id>.m3u8`）
+并验流，`404` 才算下播。修复前后 CLI 对拍：`id=227399131`（在线、不在热门 20）由报错 → 正常出详情；
+真下播房间仍报错；直播列表 origin 路径零回归。
+
+### 直播源先验流形态：HTTP-FLV / RTMP 宿主都播不了，别把「能列出」当「能播」
+
+**症状**：直播聚合源（纯 JSON API：平台列表 → 平台内直播间列表）列表能正常出，封面标题都对，
+点开详情播放器黑屏 / 报无法播放；抽样一看大部分条目的流地址是 `.flv`。用户会以为插件坏了，
+而不是源本身如此。
+
+**原因**：宿主播放器只有两条路——iOS 是 **AVPlayer（只认 HLS `.m3u8` 与 MP4 直链）**，
+DevConsole 是 **hls.js（同样只认 HLS）**。HTTP-FLV / RTMP 两种直播流形态**都不在支持范围内**，
+插件给什么地址都播不了。且直播源站的 FLV 与 HLS 通常是两套不同的出流地址：
+把 `.flv` 直接换成 `.m3u8` 一般 403（live_site_a 实测 `77bo` 一族如此），不能靠改后缀救。
+
+**落法**：
+
+1. **写码前先摸流形态**：抽 2~3 个平台各取数条 `address` / 播放地址，按后缀 + `content-type` 分类
+   （`video/x-flv` = FLV、`application/vnd.apple.mpegurl` = HLS），算清可播比例再定产品形态。
+   纯看后缀会把带 query 的 `xxx.m3u8?vdc=…` 错判成未知格式（务必用「路径含 `.m3u8`」而非
+   `endsWith('.m3u8')`）。
+2. **如实标注，别假装可播**：可播的（HLS/MP4）与不可播的分开标——列表角标写 `HLS`/`FLV`
+   （用户点开前就知道），详情页对非 HLS 流追加
+   `{ type:'text', title:'播放说明', content:'…AVPlayer 仅支持 HLS/MP4…' }`。让用户对着黑屏猜
+   比明确说明坏得多。
+3. **地址照给，说明也照给**：不要因为「当前播不了」就不给 `video.url`（宿主将来扩播放器能力时
+   零改动即通），但**也不能只给地址不给说明**（第 2 条）。
+4. **比例悬殊时先想产品形态**：live_site_a 实测 8517 条里 8305 条（98%）是 FLV、只有 181 条 HLS。
+   这种源若用户目标是「能看」，就该在插件里提供「只看可播（HLS）」的列表通道/设置项，
+   而不是让 98% 的条目都是死点（本条记录选项，未实现）。
+
+**附带观察（同一案例）**：直播封面 CDN 回 `Content-Type: application/octet-stream` 且 URL 无扩展名，
+但字节是标准 JPEG（`FF D8 FF`）——iOS `ImageLoader` 按字节解码、正常显示，**别因为
+content-type 不是 `image/*` 就丢弃封面或改写 URL**（这与本文件第 55 条「动图按字节魔数判」、
+`image-encryption.md` 的 octet-stream **密文**场景不是一回事：那类首字节不是图片魔法头，需要解密）。
+
+**真实案例**：`live_site_a.plugin.js` 1.0.0（2026-10）。接口
+`example.com:81/mf/json.txt` → `{pingtai:[{address,xinimg,Number,title}]}`，
+平台内容 `{zhubo:[{address,img,title}]}`。136 平台 / 8517 条中：HLS 181 条
+（集中在 5 个欧美平台约 166 条 + 卫视直播 15 条）、HTTP-FLV 8305 条、RTMP 2 条、
+聚合播放页 21 条（`live.264788.xyz/channel/…` 实测 302 到 `error_account_pirated.mp4` =
+时效 key 已失效，按 `unknown` 处理）。插件按流类型打角标 + 详情页播放说明；
+另注意同一流会被多个平台收录（8517 条只有 278 个唯一地址），列表 id 要用「平台 + 序号」
+保证跨平台唯一。
+
+### 单分区首页别做 explore：判据是「分区数」，不是「条目数量」
+
+**症状**：源的主页被做成探索页（分区头 + 卡片网格），用户第一眼要的是「列表」——136 个平台
+铺成一页卡片，扫读慢、也不像常规列表页；改回普通列表页后，长列表/角标/跳转全都照常。
+
+**原因**：把「条目多、做成页签会挤爆导航」当成了用 `kind:'explore'` 的理由。explore 的判据是
+**分区数**（多区块聚合才值当，见 `listings.md` 规则 12），而**列表页签永远只有一个**——条目
+再多也只是这一页很长，导航不会被条目数挤爆。单分区 explore 只是给列表套了一层分区外壳，还
+把行式渲染换成了卡片网格。
+
+**落法**：
+
+1. `getExplore` 只返回**一个分区**时，`getListings()` 别写 `kind:'explore'`，直接
+   `[{ name: '首页名' }]`（无 `url`/`category` = 默认列表，`fetchList` 收到 `{}` 出首页内容）。
+2. 纯接口源没有网页：`url`/`origin` 都不写，宿主不挂「网站原页」——`runtime listings` 打
+   `·无原页` 并在末尾小结里列出该叶子，这是预期（同 manga_site_b「全部」），不是缺陷。
+3. 删干净：`getExplore` 导出、`kind:'explore'` 条目、`manifest.json` 的 `explore` capability
+   一起删（入口声明与实际导出不一致时，宿主仍会显示一个点开就报错的探索页签）。
+
+**真实案例**：`live_site_a.plugin.js` 1.0.0（2026-10）把 136 个平台做成单分区 explore
+（理由是「平台做成页签会挤爆导航」），用户要求「首页改为列表」→ 1.1.0 改回普通列表页：
+`getListings()` 回一个 `{ name: '全部平台' }`，平台行（封面 + 在线间数角标 + `target` 进
+直播间列表）与 `fetchList` 默认分支都不变；`runtime listings` 由「1 个分区」变为
+「✓ 全部平台 ·无原页 -> 136 条」。
+
+
+### 阅读页原图要靠服务端重定向才能拿到：`pages` 直接给 API 原图地址，别拼 CDN 路径
+
+**症状**：详情/阅读页 `<img>` 给的是 `/api/xxx/<id>/<n>?variant=thumbnail` 这类带缩略图参数的地址；想换原图时按封面推断 CDN 路径（`<slug>/0001/0003.jpg`）拼，部分图集 404 或指向别的作品。
+
+**原因**：原图真实路径由服务端内部目录结构决定，HTML 里推不出来——同一站的新旧图集可能两套命名（manga_site_j：新版「章节目录 + 页序」多章时是 `0021/0017.jpg`；旧版 `full_<C编号>.jpg?v=<hash>` 带必需 hash）。API 路由是唯一稳定入口，302 目标才是原图。
+
+**修复**：`fetchReadingPage` 的 `pages` 直接给**不带缩略图参数的 API 地址**（如 `https://site/api/legacy-media/<id>/<n>`），宿主/App 加载时自动跟随 302；同一路由带 `variant=thumbnail` 才是缩略图，取错不报错只是糊图（与 data-model「pages 必须原图链」同源，此处是「原图地址本身不可静态构造」的形态）。页数边界探一页验证（N 页的下一页 404）。详情页的预览 `gallery` 块可以复用这套 thumbnail 地址，但**别假设它一定小**——个别站/个别图该参数仍回全图（manga_site_j 新版图集即是）。**2026-11 起详情画廊给全量、不截断**：站点网格只内联前 N 张时，按总页数/同源接口补全（manga_site_j 按页数拼同款 thumbnail、manga_site_l 走 WP REST 正文图片），接口失败才回退网格。
+
+**真实案例**：manga_site_j（2026-10）新版与旧版图集两套 CDN 路径共存，302 目标不可推导，插件统一给 `/api/legacy-media/<id>/<n>`。
+
+### 详情预览网格只内联前 N 张页图：页数要从文案解析，别数 img
+
+**症状**：`fetchReadingPage` 只返回 10 张图，实际图集 338 页；详情页明明写着「Showing 10 of 338 pages」。
+
+**原因**：详情 SSR 只内联前 10 张预览缩略图（懒加载/预览分页），`img` 数量是预览数、不是总页数。
+
+**修复**：先读站点自述总数——meta 信息栏「Length: N pages」，预览区标题「Showing X of Y pages」（Y 才是总数），再回退预览网格里出现过的最大页码；以「站点声明张数 == pages.length」自检（同 data-model 的页数兜底红线）。
+
+**真实案例**：manga_site_j 详情页内联 10 张，总数在「Showing X of Y pages」（实测 338/3801/9909 页图集均如此）。
+
+### CLI `search` 必须给查询词：仅筛选的搜索用空白词 `" "` 验证
+
+**症状**：插件的搜索支持「空关键词 + 筛选组」（如只按 tag 搜），但 `lingshu run <id> search "" --category tag=milf` 报「search 需要查询词」，离线验证走不通，像是插件能力缺失。
+
+**原因**：CLI 把位置参数 target 当必需查询词（空串按缺省处理），不区分「仅筛选搜索」。
+
+**修复**：传一个空白词 `" "`：插件侧 `cleanText` 后为空、只带 `category` 走筛选分支；插件没有规范化空白即说明它自己该 trim（顺带验证了脏输入）。在线用同形 URL 复核一次即可。
+
+**真实案例**：manga_site_j（2026-10）tag 搜索，`search " " --category "tag=milf&type=manga&lang=en&sort=popular"` 验证通过。
+
+### 同名品牌不同后缀可能是两个完全独立的站：先比对技术栈，别复用插件
+
+**症状**：用户给的是 `example.com`，仓里已有 `manga_site_j.plugin.js`（针对 `example.com`），
+想当然「换个 BASE_URL 复用」——结果列表全 0 条、详情选择器全不命中，看着像站点改版。
+
+**原因**：品牌名相同不代表同一套后端。`example.com` 301 → `comics.example.com`，是
+Ractive SSR（卡片 `a.c-tile`、内容树 `/porn/album/...`、图片 `/image/th|fl/<token>.jpg`）；
+`example.com` 是另一套 Next.js App Router（`/_next/` 资源、`a.grid-card`、`/g/<id>`、
+`/api/legacy-media/...`）。标题、描述、内容组织（专辑树 vs 扁平 gallery）全不同。
+
+**判据**（30 秒定案）：`curl -I` 看响应头——`vary: rsc,next-router-state-tree` 与
+`/_next/` 静态资源 = Next.js；自研 `bundle-guest.css?v=` + `x-r-cache`/`x-u-cache` = 另一套栈；
+再看首页卡片的 class 命名与详情 URL 形态。任一项不同就**按新站独立开发**（新 id、新 fixture），
+不共用选择器与常量。
+
+**别混淆反向结论**：同族的 TLD 变体（`xchina.cloud/.cool/.day`）多为同站抗封锁镜像、
+做一个即可（website-analysis §6④）；**究竟是镜像还是两个站，一律以栈与内容实测为准，别按域名猜**。
+
+**真实案例**：2026-10 `manga_site_k.plugin.js`（.com 原站）与 `manga_site_j.plugin.js`（.io）
+并存，两者零共享代码；把 .io 的选择器搬过去会全站 0 条。
+
+### 末页之后回 404、而 404 正文里还有「随机推荐卡」：列表必须先按 HTTP 状态拦
+
+**症状**：归档页翻到末页 + 1 时列表不空、也不报错，条目标题与封面看着都正常，实际是站点 404 页里的「随机推荐」——用户越翻越翻不到底，内容还串到别的作品。
+
+**原因**：WordPress 类站点的 404 模板常带「库存里没有，看看这些」的随机作品网格，卡片结构与会话列表完全同形（`article.photo-item` 等），只靠选择器解析区分不出来；而 `fetchList` 若不看 `res.status`，会把它们当成归档内容继续返回。
+
+**修复**：`fetchList` 拿响应第一件事就判状态——`status >= 400` 时：`page > 1` 回空列表 + `hasMore:false`（末页之后正常收敛）；`page === 1` 抛错（首页都打不开 = 真故障）。任何「卡片 0 条但正文很大」的异常都先查这一条，别先怀疑选择器。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）`/zh/franchise/.../page/2/` 实测 404/448KB，正文含 10 张随机推荐卡；按状态拦后翻页正常收敛。
+
+### WordPress REST `_embed` 会把每条的术语整份内嵌：列表翻页别用它取封面
+
+**症状**：`/wp-json/wp/v2/photos?per_page=40&_embed=1` 单页响应 6.5MB、耗时 20s+，移动端列表直接超时；砍到 `per_page=10` 也要 250KB/9s。
+
+**原因**：`_embed` 内嵌的 `wp:term` 是**完整术语对象**（含 `yoast_head`/`yoast_head_json` 等大字段），一条作品挂十几个标签时体积成倍放大；`_fields` 过滤不掉 `_embedded` 里的内容。
+
+**修复**：列表用 `_fields=id,slug,link,title,date_gmt,featured_media,...` 取细字段（40 条约 17KB），封面用一次批量媒体查询补齐：`/wp-json/wp/v2/media?include=<逗号分隔 id>&per_page=40&_fields=id,source_url`（约 600B）；`_embed` 只留给单条详情，且单条也可能 250KB。更省事时直接解析列表页 SSR HTML（一请求带封面/页数/作者）。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）实测 `per_page=40&_embed=1` = 6.5MB/20s，改「列表 `_fields` + 批量 media」= 17KB + 0.6KB。
+
+### WordPress 图集正文 `content.rendered` 就是整本原图：阅读页一次 REST 取齐，别逐页抓 `?gpage=N`
+
+**症状**：详情页画廊只渲染 20 张/页（`?gpage=N` 翻页），按页抓要 N 次 500KB 级 HTML，几百页的图集阅读页要几十秒。
+
+**原因**：图集的整本图片是 WordPress 文章正文（`<figure><img src=原图></figure>` 重复），REST `/wp-json/wp/v2/photos?slug=<slug>&_fields=content` 返回的 `content.rendered` 含全部原图；详情页 HTML 的 `?gpage` 只是展示层分页，不代表正文被裁切。
+
+**修复**：`fetchReadingPage` 用 slug 调一次 REST 取 `content.rendered`，按顺序抽 `img` 去重即得 `pages`（122 张 ≈ 30KB）；**但 `src` 不一定是原图**——部分图集给的是 `-354x500` 缩略图，原图只在 `srcset` 最大档，必须走统一取原图助手（见 #97）；详情页只出 `gallery` 前 10 张预览 + 单条目 `chapter` 指阅读页。仍以「详情页声明张数 == pages.length」自检（注意它查不出缩略图，见 #97）。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）122 页图集一处 REST 取齐，与详情页「图片: 122」一致。
+
+### WordPress 搜索页 504/超时 ≠ 没有搜索能力：先试 `/wp-json/wp/v2/search`
+
+**症状**：`/?s=bondage` 与 `/zh/?s=bondage` 请求 30s 不返回，偶尔回 `504: Gateway time-out`；按「搜索页打不开」直接砍掉 `search`，用户就永远搜不了。
+
+**原因**：主题的搜索模板是重查询（多 post type + 术语 + 翻译），慢源站上经常超时；WordPress 的 REST search controller 是独立轻量接口，同一时刻 200 且分页正常。
+
+**修复**：`search(entry)` 走 `/wp-json/wp/v2/search?search=<q>&per_page=20&page=N&_fields=id,title,url,subtype`，用 `X-WP-TotalPages` 算 `hasMore`；结果没有封面，再按 `subtype` 分组调 `photos?include=<ids>` / `videos?include=<ids>&_fields=featured_media`，最后 `media?include=<ids>` 批量取图（三请求/页）。`subtype` 只留站点真实内容类型，别把 `page`/`post` 混进列表。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）HTML 搜索 504；REST `bondage` = 386 条 / 20 页，漫画+视频混合，封面批量补全 20/20。
+
+### 归档页的「推荐区块」与主列表同形：全局选择器会把推荐并进列表（翻页重复）
+
+**症状**：标签/分类归档第 1 页条数比站点主网格多（25 张漫画却解析出 37 条），翻页后同一批视频在宿主里反复追加；`hasMore` 又只跟主网格走，越翻越乱。
+
+**原因**：漫画归档页在 `.photo-grid` 下方常挂一个 `.tax-videos-section .video-grid`「视频」推荐区，卡片类名与视频列表页完全相同，且**每页都渲染同一批**；`$('article.photo-item, article.video-item')` 全局选择器会一并收进来。
+
+**修复**：按「主网格」取卡——有 `.photo-grid` 只取 `.photo-grid article.*`，有 `.character-grid` 只取角色卡，否则才取 `.video-grid article.video-item`；别用全局 `article.*`。与 #21「一页多块」同源：选择器必须带块作用域。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）`/zh/photos-tag/bondage/` = 25 漫画 + 12 视频推荐；限定主网格后 25 条，翻页不再重复。
+
+### 视频详情锁播放/无播放器 DOM 时，媒体地址可能在页面级 JS 配置里
+
+**症状**：视频详情页 `.gmzv-player-wrap` 只有「升级到 Premium」和海报，没有 `<video>`/播放器 iframe，按 DOM 判「无流」就把会员视频全漏掉。
+
+**原因**：站点把媒体地址放在页面级配置：`window.GMZHSVBTFrontendCacheFix = {mp4Url, mediaVersion, hlsVersion}`；免费视频另有 on-demand iframe，`data-pr-player-src` 的 `p` 参数是 base64 JSON（`sources`/`hls_master`/`mp4_fallback`）。播放器 DOM 是懒装配的，配置却总在 HTML 里。
+
+**修复**：`fetchPlayUrl` 先读页面里的 `window.*` 媒体配置与 iframe 载荷，再考虑 DOM；`iframe_src` 是第三方外链播放器时如实报错。会员锁定属前端字段驱动，能取到真实媒体 URL 就直取（#56 同口径），但在详情页说明「站点前台锁定」；媒体 CDN 若另有 CF 挑战（`videos.*` 实测 403 `cf-mitigated`），插件只交真实 URL，播放成败归宿主媒体链路，别在插件里冒充可播。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）免费视频 mp4-only（`hls_master` 为空），会员视频无 iframe 但 `mp4Url` 在页面里；媒体 CDN `videos.example.com` 对 curl 403 挑战。
+
+### 多语言站的语言前缀读语言菜单，别按 URL 猜；默认语言可能无前缀
+
+**症状**：按「URL 第一段 = 语言」写死后，改成默认语言/其它语言时全站 404 或悄悄回到英文；`/en/photos/` 还会 302 到 `/photos/`。
+
+**原因**：WordPress 多语言插件用 path prefix，**默认语言去前缀**；语言菜单的 `data-*-direct-target` / `hreflang` 才是权威映射（路径原样换前缀）。从 URL 反推只能覆盖当前页，覆盖不了设置项要构造的新地址。
+
+**修复**：从页头语言菜单（`a[hreflang]` / `data-*-lang`）取语言码做 `getSettingsSchema` 的 `select`；构造地址时默认语言不加前缀，其余拼 `/<code>/`；`entry.url` 已带前缀则沿用（历史链接不被设置改址），没带才用设置值。验证用「只含目标语言路由的临时 fixture」跑一轮，能区分「真的拼了 ja」与「回退成 zh 也命中」。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）`div.manga_site_l-language-menu` 18 种语言；`/ja/photos/` 200、`/en/photos/` 302 回 `/photos/`；临时 fixture 验证 ja 命中、zh 未命中。
+
+### 用 REST 术语表冒充「作者索引」：术语表含题材分类，条数比站点作者页多
+
+**症状**：作者页签里混进「2D」「3D」「AI」这类题材分类，作者数比站点作者索引多几十个；用户点进去看到的是分类归档而不是作者。
+
+**原因**：WordPress 的 `photos_category` 术语表同时装作者与题材（parent 均为 0、无 term meta 可区分）；站点自己的 `/categories/` 作者页在服务端已过滤，REST 条数（1794）比作者页（1745）多出的正是题材分类。用 REST 术语表分组，等于把分类冒充作者。
+
+**修复**：作者云解析站点自己的 A-Z 索引页（`.az-wrap > .az-panel` + `.az-letter` + `a.az-item-line`），标签云才用 REST；同一 `getTags` 用 `Listing.category` 的内部键（如 `source=authors`）分流两张云，内部键不拼进站点 URL（与 listings.md 规则 13 的 manga_site_j `source=artists` 同型）。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）`/zh/categories/` 1745 位作者 vs REST `photos_category` 1794 个术语。
+
+### 列表迁 REST 前先核对卡片封面：`featured_media` 往往不是站点封面
+
+**症状**：用 REST 列表替代 HTML 后卡片封面全变样——照片卡显示图集末页/中间某页，视频卡换了另一帧；`media?include=<featured_media>` 有图，但与站点原卡片不是同一张。
+
+**原因**：站点卡片封面由主题/插件按自己的规则生成（照片取正文第一张 `00001-<hash>`，视频取指定帧 `thumb-<id>-<n>-<s>`），REST 的 `featured_media` 是另一张附件（实测照片=末页 `00176`，视频=另一帧）；封面文件名带随机 hash/帧号，推不出，`meta` 也不暴露。视频详情同理：REST `content` 为空、无 mp4 地址，播放配置只在 HTML（见 #91）。
+
+**修复**：迁移列表到 REST 前做「封面三点核对」：取首/中/尾 3 条，比 REST 封面与原页卡片封面是否同一文件；不同就让列表继续走 HTML（REST 只用于校验翻页/元数据，或作为详情页的轻量元数据源）。别拿 `featured_media` 冒充站点封面——用户看到的是另一张图，不报错但观感全错。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）照片卡封面 `00001-*.webp` vs `featured_media` `00176-*.jpg`；视频卡 `thumb-...-14-419s.jpg` vs `featured_media` `thumb-...-35-1007s.webp`。
+
+### WordPress REST 术语名不跟随多语言：`lang` 参数 / Cookie / Accept-Language 都无效
+
+**症状**：中文详情页标签是「3D艺术」「束缚 / BDSM」「龙与地下城」，改走 REST 后全变英文「3D Art」「bondage / bdsm」「Dungeons & Dragons」。
+
+**原因**：多语言插件只在前端模板与 URL 前缀层翻译；REST 的 taxonomy term `name` 恒取默认语言。实测 `?lang=zh`、`manga_site_l_lang=zh` Cookie、`Accept-Language: zh-CN` 三种方式都返回英文。
+
+**修复**：需要本地化标签名的入口（详情 tagGroups、作者云）保留 HTML；REST 术语只用于「按 id/slug 筛选」与标签云（站点标签云本身也不翻译）。迁移前先比同一术语在 HTML 与 REST 里的名字，别假设 REST 会跟随语言。
+
+**真实案例**：`manga_site_l.plugin.js`（2026-11）`photos_category?include=4785,11350` 三种语言方式都返回 `3D Art` / `Paul 3D`；zh 详情页同一术语显示「3D艺术」。
+
+### 父级分类归档页的卡片是子分类（作者），只认作品详情链接会整页 0 条
+
+**症状**：详情页「分类」芯片（2D / 3D / AI 合集这类父级术语）进入的列表页显示「暂无内容」；同一 URL 在浏览器里明明有 25 张卡，HTTP 200、页面 500KB+。
+
+**原因**：WordPress 分层 taxonomy 的父项归档页，主题渲染的是**子分类索引**：`article.photo-item` 的封面/标题链接都指向 `/photos-category/<子分类slug>/`（作者），不是 `/photos/<作品slug>/`。解析器用 `contentRefOf` 只认作品/视频详情链接，取不到 slug 就整卡跳过 → 拉取成功、匹配 0 条（与「0 条但页面很大」同族指纹）。实测 manga_site_l `/zh/photos-category/2d-comic-collection/`：541KB、25 张卡、整页 `a[href*="/photos/"]` 为 0。
+
+**修复**：卡片标题链接兜底承认归档 URL（`photos-category` / `photos-tag` / `character` / `franchise`），命中时输出**嵌套列表项** `{id, title, url, coverUrl, target: {action:'list', url}}`（宿主递归列表），点进去就是该子分类的作品列表；标题选择器要包含 `a.pt-title[href*="/photos-category/"]`。同时把「主网格 0 条」与「主网格容器不存在」分开：0 条时继续试其它网格、再走全局兜底。别把 0 条直接当「站点确实没内容」返回。
+
+**真实案例**：`manga_site_l.plugin.js` 1.1.2（2026-11）详情页分类「2D」→ `/zh/photos-category/2d-comic-collection/` = 25 张作者卡全部被过滤、应用显示「暂无内容」；修复后 25 条作者入口，点作者进入其作品列表。fixture：`_fixtures/manga_site_l/manga_site_l-collection.html`。
+
+### WordPress 正文 `img src` 可能是缩略图：原图在 `srcset` 最大档，阅读页与详情预览都要取它
+
+**症状**：阅读页能出图，但整本都是糊的（354×500 被拉满屏），详情页画廊预览点开也糊；不报错、张数与详情页声明完全一致（47 == 47），只有看 URL / 放大肉眼才能发现。
+
+**原因**：同一站的不同图集正文写法不一致——多数图集 `src` 就是原图，但部分图集（Fansadox 合集这类）`src` 是 WP 生成的 `-354x500` 缩略图，原图只在 `srcset` 的最大宽度档（`...-page-0001.webp 1241w`）。只取 `src` = 静默投缩略图；「张数一致」自检抓不到（与 #83「页数别数 img」同族：数量对 ≠ 分辨率对）。站点真正的阅读页是详情页点图后的 `?img=<附件id>&gpage=N` 路由，`#wpst-viewer-img` 用的就是 `srcset` 最大档。
+
+**修复**：抽链接统一走一个 `originalImageUrl(img)` 助手——优先 `srcset` 中宽度描述符最大的候选（`Ww` 比宽度、`Xx` 比倍率；无描述符取最后一条），其次 `data-original` / `data-src`，最后 `src`；没有 `srcset` 时对 `-WxH` 命名做一次剥离兜底（WP 原图不带尺寸后缀）。**阅读页 `pages` 必须用它**；详情 `gallery` 预览照抄站点网格自己的 `src` 即可（有阅读页通道时预览允许缩略图，加载更快；无阅读页通道的组图才必须给原图链）。验证方法：拿第一页 URL 与站点阅读页的 `#wpst-viewer-img` 比对，并比 `naturalWidth`（354 vs 1241）。
+
+**真实案例**：`manga_site_l.plugin.js` 1.1.3（2026-11）`dd-academy-fansadox-comic-554`：正文 47 张全是 `-354x500` 缩略图，站点阅读页是 1241×1755 原图；修复后 47 张全部无缩略后缀、与阅读页一致。fixture：`_fixtures/manga_site_l/manga_site_l-reading-srcset.json`。
+
+### 同一份 taxonomy 在页面里有多份 DOM（侧栏小部件 vs 主体筛选栏）：集合与字段不同，优先主体面板
+
+**症状**：题材/标签筛选的选项数与站点真实分类数不符（例如只有 92 项、站点明面上有 104 项），名称后也取不到站点展示的作品数；用户要求「名称后加数量」时不知道从哪里取。
+
+**原因**：Madara（WordPress）主题在同一页渲染多份同一 taxonomy 的列表——`/series/` 侧栏 `.widget.manga-genres-class-name` 是精简小部件（集合更小、纯名称），页面主体筛选栏 `.c-genres-block.archive-page` 才是完整列表（更多项，且 `<a>名称<span class="count"> (8) </span></a>` 带作品数）。按类名抓到了侧栏那份就永远缺数量。另注意直接 `$(a).text()` 会把数量一起吞进名称（得到 `3D (8)`），想拆开名称/数量要先 `clone()` 再删 `span.count`。
+
+**修复**：优先主体筛选栏选择器，侧栏小部件只作回退；名称从 clone 副本剔除 `span.count` 后取，数量解析 `span.count` 内的数字。`CategoryNode` 没有 `count` 字段，筛选项的数量只能按站点格式并入 `name`（`3D (8)`），别自造宿主不认识的结构。
+
+**真实案例**：`manga_site_i.plugin.js` 1.0.2（2026-11）：侧栏 92 项无计数 vs 主体面板 104 项全带 `span.count`；修复后题材筛选显示「3D (8)」「Action (989)」「Uncensored Anime (16)」。fixture：`_fixtures/manga_site_i/list.html`。
+
+### 漫画模板站可能承载视频作品：章节即剧集，slug 不可靠，按详情页 Type/题材判类型
+
+**症状**：动画作品的详情页没有章节块；或把视频剧集当漫画章节去抓阅读页，`fetchReadingPage` 解析到 0 张图直接抛错。
+
+**原因**：Madara（wp-manga）模板可同时承载漫画与视频——视频作品的 `.wp-manga-chapter` 是**剧集**，slug 形态完全不统一（`epN`、`s1-eN`、`chapter-N`、自定义标题都可能），同一动画题材里既有 `/chapter-38/` 视频也有 `/ep0/` 视频，**按 URL 判漫画/视频必错**。可靠信号是详情页 Type 行（动画 `Animation, Hentai Anime` vs 漫画 `Manhwa, Webtoons`）与题材芯片（Animation / 3D Anime / Uncensored Anime / Hentai Anime，须精确匹配，别让漫画的 `Adapted to Anime` 命中）。
+
+**修复**：`fetchDetail` 先按 Type/题材判作品类型——视频作品把 `.wp-manga-chapter` 全部产出 `episodes` block（`target:{action:'play'}`），漫画才产出 `chapter`；实现 `fetchPlayUrl` 抓剧集页，取 `<video><source src>`（回退 `[data-vvl-src]`、再 `video[src]`，`blob:` 视为解析失败并带 URL 抛错），协议相对 `//host/...` 要补 https。videojs 直嵌的 master.m3u8 多码率零声明 `qualities`；先 curl 无 Referer / 带站内 Referer 双验，不校验就不声明 `referer`。
+
+**真实案例**：`manga_site_i.plugin.js` 1.0.2（2026-11）：`/publication-genre/uncensored-anime/` 16 个作品全为视频；`3d-animation-my-neighbors-widow` 的剧集 slug 是 `chapter-38`，按 URL 判会误入阅读页。fixture：`_fixtures/manga_site_i/anime-*.html`。
+
+### 浏览端点与搜索端点支持的筛选维度可以不一致：组合筛选没有服务端落点时要显式报错，别静默降级
+
+**症状**：筛选栏同时提供「分类（含子分类）」与「标签」两组，两者都选时结果只按其中一个过滤，
+另一个被无声丢掉；或搜索页选了子分类再输入关键词，返回的是全站结果。列表本身正常、条数正常，
+只有在「结果与所选不符」时肉眼才能发现。
+
+**原因**：同一站点的两组接口能力表不同（manga_site_b 2026-11 实测）：`/categories/filter` 认子分类
+（`c=another_cosplay`）但**忽略标签参数**（`tag=`/`tags=` 与无参完全同指纹）；
+`/search` 认标签（`+词` 必须命中语法）且认**顶层**分类（`c=doujin` 生效），
+但**子分类 c 被静默忽略**（结果与不带 c 完全一致，HTTP 200 + 满页数据）。
+也就是说「标签 × 子分类」这个组合在服务端根本没有落点，而两个维度单独用都真实有效。
+
+**修复**：
+1. 每个维度都要在**最终要用的那个端点**上单独验活：标签过滤在 `/search` 上验，
+   子分类在浏览端点上验；别拿 A 端点的能力表去承诺 B 端点上的组合。
+2. 服务端没有落点的组合**显式抛错**，并把改法写进错误文案（「请清空标签或改选顶层分类」）——
+   宁可让用户见到一次明确错误，也别静默返回未筛选/半筛选结果（与 listings.md「不冒充能力」同源）。
+3. 可用组合写进插件注释与 `_fixtures/<id>/analysis.md`，后续改筛选栏时对照，防止回退。
+4. **能用联动显隐就在 UI 层把不可组合的组藏掉**（`dependsOn` + `visibleWhen`，
+   隐藏组不编码；切父按 `clearPolicy` 清空已选）——让用户根本组合不出来，好过让 TA 点完再报错；
+   运行时拦截保留，作旧宿主 / 手拼 category 串的兜底，两层并存（manga_site_b 1.8.0：标签组
+   `visibleWhen` 只挂「全部」+ 六个顶层分类，选子分类即整组隐藏并清空）。注意 `runtime listings`
+   的联动组合探针会按 `visibleWhen` 跳过隐藏分支（2026-11 已修，勿回退成「无脑逐父值 × 子首选项」，
+   否则插件的显式拦截会被误报成探针失败）。
+
+**顺带**：`search_type` 的「标签模式」可能根本不存在——manga_site_b 的 `search_type` 除 `author`/`work`
+外（tag/works/name/空值）全部回同一集合；标签过滤只能靠查询串的 `+` 语法。
+
+**真实案例**：`manga_site_b.plugin.js` 1.7.0（2026-11）：全部页「标签」走 `/search`、「子分类」走
+`/categories/filter`；「子分类 + 标签」与「搜索页选子分类」均显式报错并给改法。
+1.8.0 起标签组 `dependsOn:'c'` + `visibleWhen:{equals:['', 六个顶层 slug]}`，
+选子分类即整组隐藏并清空——报错拦截降级为旧宿主兜底，正常路径用户见不到错误。
+
+### 单章本的 series 为空、series_id 是字符串 "0"：章节 id 用容器（专辑）id，"0" 是 truthy 不能当有效值
+
+**症状**：某个分类（manga_site_b 实测是 3D）的作品详情页**全部没有画廊/预览块**（或章节块、阅读入口），
+其他分类一切正常；没有任何报错——插件按「首章 id 缺失就跳过」静默处理，肉眼只能看到缺块。
+
+**原因**：单章本（无分章）专辑的 `/album` 响应是 `series: []`、`series_id: "0"`。取首章 id
+的表达式 `series[0]?.id || data.series_id || 容器id` 会拿到字符串 `"0"`（**JS 里
+`"0"` 是 truthy**，`||` 不会跳过它），请求 `/chapter?id=0` 返回 `{code, data}` 且无 `images`，
+然后按空结果静默跳过。多章本 `series` 非空，永远走不到这个分支，所以只有单章本分类成片缺失。
+
+**修复**：
+1. 章节 id 的兜底顺序是「`series[0].id` → **容器（专辑）id**」，不是 `series_id` 字段——
+   单章本的章节 id 就是专辑 id 本身（manga_site_b `/chapter?id=<专辑id>` 实测返回整本 744 张图）。
+2. 凡消费 `series` 数组的地方（章节列表、首章画廊、阅读入口、进度统计）都要有
+   「series 为空 → 用容器 id 合成单章」分支，且各消费点用**同一个助手**取值——
+   manga_site_b 的 `buildChapterList` 早就有这个分支，画廊新代码没对齐才出的问题。
+3. 拿字符串数字判有效性时别用 truthy：显式排除 `'0'`（或先回退容器 id，不给 `series_id` 机会）。
+
+**真实案例**：`manga_site_b.plugin.js` 1.9.0 → 1.9.1（2026-11）：详情页画廊上线后 3D 分类全无画廊
+（该分类作品均为单章本，`series: []` + `series_id: "0"`）；修复后三本抽样各恢复 10 张，
+多章本（45/7 章）不受影响。
+
+### 漫画章节列表常「最新在前」：取第 1 话要按话号最小/末条，别取首条
+
+**症状**：详情页首章画廊/首章预览拿到的是**最新话**而不是第 1 话，图片与标题里的「第1话」不符；
+不报错，只有对照章节名才能发现。
+
+**原因**：漫画站章节列表的排序不是「第 1 话在前」：
+- manga_site_f：列表是「最新若干话降序 + 全量升序」两段拼接，首条是第 523 话（`chapter_slot=970`），
+  第 1 话在第二段（`chapter_slot=0`）；
+- manga_site_i（Madara）：列表按最新在前降序，`chapter-8` 在 `chapter-1` 之前；
+  页面另有「Read First」按钮，但它的 id 是 `#btn-read-last`（文案与 id 相反），按 DOM 位置/id 猜都会错。
+按「章节数组第一条」或「阅读入口按钮」直接取，会稳定拿到最新话。
+
+**修复**：
+1. 解析完章节列表后**按话号取最小**：URL 里的 `chapter_slot=N` / `/chapter-N` / `/comics/<id>/<n>`
+   取数值最小者；无编号时回退列表末条（降序站的首条第 1 话在末尾）。
+2. 有「Read First/開始閱讀」按钮时以其 `href` 为准，并**校验话号**（按钮文案不可信，manga_site_i
+   的 Read First 挂在 `#btn-read-last` 上）。
+3. 首章画廊、阅读入口、进度统计共用同一个「第 1 话」助手，别各自取 `chapters[0]`。
+
+**真实案例**：2026-11 为 manga_site_e/manga_site_f/manga_site_i/manga_site_a/uaa/movie_site_a 等漫画插件新增详情画廊：
+manga_site_f 首条是第 523 话、manga_site_i 首条是 Chapter 8，改取最小话号后才取到第 1 话；
+离线画廊张数与首章阅读页一致（6/23 张）。
+
+### 导航板块别写死静态表：站点改版会整批换 plateId（动态 tab 接口 + 前端域名白名单）
+
+**症状**：插件所有视频列表页、搜索、探索流统一报「接口返回异常：{"returnValue":3,"msg":"参数异常"}」，
+而漫画列表与详情接口全部正常；换 labelId、page、size 都不解决。
+
+**原因**：站点改版把导航换成服务端下发——`GET /sp/getNewTabList` 返回
+`plateList[].plateVOList[]`（`plateId/plateName/platePath/plateType`）。旧插件硬编码的
+plateId=4/5/6 已下线，服务端对无效板块回「参数异常」而不是空列表，所以症状像「签名坏了」。
+同案还有两个伴生坑：① 请求头 `url` 必须是「服务端登记过的前端域名」，**入口 302 域名
+反而不行**，旧前端域名仍在白名单（登记是累积的）；② 分页页大小以响应 `pageSize` 为准
+（同站按板块返回 24/30，与请求 `size` 不同）。
+
+**修复**：
+1. 板块/标签/默认标签尽量运行时拉（tab 接口 + 每板块 label 接口），静态表只做**兜底快照**
+   （带 path/label），接口失败也能出页签。
+2. 请求头的前端域名维护成已知列表，列表接口在 `参数异常 / 请求头参数遗漏` 时轮换重试；
+   入口 302 保留路径，可继续作目录页 `url`（原页按钮）。
+3. 分页用响应 `pageSize`；同站 `videoId` 可能混 base62 / snowflake / 数字，别用数字正则解析。
+
+**验证**：`listings` 逐板块 ✓ 且每叶子有原页地址；`run <id> list` 无参；页面通道
+`--url <platePath>`；`search` 传旧板块值应自动回退到当前首个板块而不是报错。
+
+**真实案例**：`movie_site_a.plugin.js` 1.1.0（2026-11-07），探测证据见 `_fixtures/movie_site_a/analysis.md` §12。
+
+### 站点富文本字段可能被注入广告跳转脚本：展示前剥 HTML（正则要认引号属性值）
+
+**症状**：漫画详情「标签」行出现 JS 残片 `r.json()).then(d=>{...location.replace('https://...')})">`，
+或 `<img src=x onerror=...>` 被原样展示；不报错，只是脏。
+
+**原因**：站点字段被注入广告劫持脚本（实测 `mhTags` 的 `<img src=x style=display:none
+onerror="fetch(...).then(r=>r.json()).then(d=>{...location.replace(...)})">`）。朴素
+`/<[^>]*>/g` 会在属性里 JS 的 `r=>r.json()` 的 `>` 处提前截断，留下残片；若宿主某天
+渲染富文本即为可执行 XSS。
+
+**修复**：统一 `plainText()` 处理所有展示文本（标题/简介/标签/章节名）：
+`/<[a-zA-Z!/][^>"']*(?:(?:"[^"]*"|'[^']*')[^>"']*)*>/g` 剥标签（**认引号属性值**），
+再解常用实体、压空白；清洗后只剩标点（如 `,`）就跳过该行。
+
+**验证**：详情「标签：」行不含 `<`/`onerror`/JS 残片；对「引号属性含 `>`」样例单测正则。
+
+**真实案例**：`movie_site_a.plugin.js` 1.1.0（2026-11-07）。
+
+### 同站多内容模块各有独立的列表与搜索接口：别用一个搜索接口通吃（响应键可能是拼写错误、pageSize 不可信）
+
+**症状**：站点分视频/漫画/爽剧等多个模块，插件只接了视频搜索 → 漫画、爽剧搜不到；
+新模块列表解析恒为空（接口明明 200）；搜索翻到中途就没有「加载更多」，末几页永远拿不到。
+
+**原因**：一个站的不同模块可能各有一套列表与搜索接口（前缀都不同）。movie_site_a 2026-11 实测三套：
+`/sp/getSearchList`（视频）、`/dj/getShortPlaySearchList`（Ai爽剧）、`/mh/getMhSearchList`（漫画）；
+页面路由也各自独立（`/playletIndex`、`/playletSearch?searchWord=`、`/comicSearch?searchWord=`）。
+同一批接口还有三个数据陷阱：
+① 列表响应键是**拼写错误**的 `shortPayList`（按 `shortPlayList` 猜会拿到 `undefined`）；
+② `/dj`、`/mh` 搜索**固定每页 20 条，响应 `pageSize` 却恒回 24**——total=388 时第 20 页还有
+   8 条、第 21 页才空，按 24 算会少 3 页；
+③ 视频搜索的实际条数也大于响应 pageSize（动漫 36 vs 30）。
+
+**修复**：
+1. `getCategories` 增加「搜索范围」组（`scope=video|playlet|comic`），`search` 按 scope 分派到
+   各模块的独立搜索接口，缺省保持原视频搜索；不要假设 `getSearchList` 通吃全站。
+2. 列表/搜索解析**以抓包得到的真实响应键为准**，拼写错误也照用；新模块先 `net_capture` 看
+   列表 XHR 的响应体再用。
+3. 分页别盲信响应 `pageSize`：能探到末页就写成固定值（`/dj`、`/mh` 搜索 = 20）；探不准时用
+   「响应 pageSize 与当前页实际条数的较大值」防漏页（代价是末页偶尔多一页空页）。
+4. 页面通道按 path 前缀分派模块（`/playlet*` → 爽剧、`/comic*` → 漫画、其余视频板块）；
+   `?searchWord=` 存在时直接出该模块搜索结果。
+
+**验证**：`listings` 能看到新模块页签且筛选可消费；`search` 分别传
+`--category "scope=playlet|comic"` 与缺省视频三条路径；对固定每页条数的接口探一次末页
+（page=总页数 有零星结果、+1 为空）再定分页常量。
+
+**真实案例**：`movie_site_a.plugin.js` 1.2.0（2026-11-07），探测证据见 `_fixtures/movie_site_a/analysis.md` §13。
+
+### 页面通道先按参数短路会被带同名字段的自定义列表页吞掉：路径判型必须排在参数兜底之前
+
+**症状**：详情页的上传者/作者芯片跳到 `/blogger?...&plateId=22` 这类自定义列表页，
+点进去显示的却是该板块的普通视频列表（不报错，只是内容错位）。
+
+**原因**：`fetchList` 页面通道开头写了 `if (q.plateId) return fetchVideoList(...)`；
+而站点自定义列表页的 URL 往往**同样带 `plateId` 等通用筛选参数**（`/blogger`、`/actor`
+都带），于是路径判型永远轮不到。同类还有 `/tagDeatil`、`/search` 这类带 `type`/`keyword`
+的页面——参数兜底的条件写宽了就会抢走具名路由。
+
+**修复**：
+1. 页面通道固定顺序：先 `urlPath` 判具名路由（`/blogger`、`/actor`、`/playlet*`、`/comic*`…），
+   最后才回落到通用参数短路（`plateId`/`mhId`）与板块 path 匹配。
+2. 新增可点实体跳列表时，同步回写页面通道分支，并跑
+   `run <id> list --url "<页面URL>" --page 2` 验证第 2 页与第 1 页不同。
+3. 实体的**接口过滤键常与展示名不同**：上传者展示 `nickName`、过滤用 `userName`；演员页
+   参数键是 `performer`；`searchType` 之类字段决定 `/blogger` 还是 `/actor`——照抄站点
+   前端的点击处理，别用展示名拼查询。
+
+**真实案例**：`movie_site_a.plugin.js` 1.3.0（2026-11-07）：上传者芯片按 `searchType` 分流
+`/blogger`（`getBloggerList`，键 `userName`）与 `/actor`（`getPerformerList`，键 `performer`），
+页面通道重排后两条通道均能翻页；探测证据见 `_fixtures/movie_site_a/analysis.md` §14。
+
+### App 型 API 的签名文本按「裁掉 base 后的路径」拼：带前导 `/` 会静默回 `{code:200}` 空壳（manga_site_g）
+
+**症状**：所有业务接口都返回 `{"code":200,"message":"success"}` 但**没有 `data` 字段**；
+不存在的路径、错误签名、甚至错误账密的登录请求都回同一个空壳——没有任何「签名无效」报错。
+换 token、换参数、换 UA 都不解决，看起来像接口整体改版或账号无权限。
+
+**原因**：App 型 API 的签名文本对「路径」的裁剪口径与 URL 字面量不同。manga_site_g（api.manga_site_g.com）
+实测的签名是：`(path + time + nonce + method + API_KEY)` **全小写** 后 HMAC-SHA256，其中
+`path` 是**裁掉 `https://api.manga_site_g.com/` 之后的相对路径、不带前导 `/`**（如
+`comics?page=1&s=dd`）。带上 `/` 时服务端签名校验失败，却不报签名错，而是回成功空壳；
+反过来，签名**正确**时能拿到可区分的错误：无 token → `401 unauthorized`，错误账密 →
+`400 invalid email or password`——这两个才是「签名已通过」的判据。
+
+**修复**：
+1. 签名路径严格按参考客户端 `url.replace(API_BASE + '/', '')` 裁剪（注意 base 末尾带 `/`）；
+   文本 `toLowerCase()`；HMAC 密钥是**固定字节串**（含反斜杠/反引号时注意 JS 转义，用 `\\`）。
+2. 用「可区分错误」当验签预言机：拿正确签名打一次无 token 请求应回 401、错误账密登录应回
+   `invalid email or password`；如果全是同一个 `{code:200}` 空壳，先怀疑签名文本而不是接口下线。
+3. 客户端版本头要跟随参考客户端（`app-version`/`app-build-version`/`app-channel`）；过旧会回
+   `400 {"error":"必須更新！"}`（这一步发生在签名之后的业务校验，别把 400 当签名失败）。
+4. `nonce` 格式自由（md5(time)、去横线 uuid、随机 32 位串都实测可用），只要参与签名且随请求发出；
+   沙箱里用 `$lib.util.randomUUID().replace(/-/g,'')`，HMAC 直接用
+   `$lib.CryptoJS.HmacSHA256(text, key).toString($lib.CryptoJS.enc.Hex)`。
+5. 封装请求时把「签名/版本头构造」和「业务信封解析」分离：业务层统一判 `code !== 200` 抛错，
+   别把 200 空壳当成功（后续 `data.comics` 取空会伪装成「列表为空」）。
+
+**真实案例**：`manga_site_g.plugin.js` 1.0.0（2026-11-08）：分析期用 `path` 带 `/` 时所有端点回空壳，
+一度以为接口需要登录或已改版；改为不带前导 `/` 后立即可见 401/400 业务错误，登录后全链路正常。
+
+### 章节标题自带「第N話」：再拼「第N话」前缀会重复（manga_site_g），用统一助手判重
+
+**症状**：详情页章节列表显示「第1话 第1話」「第2话 第2話」，标题重复但无报错；
+阅读页标题同样可能出现双前缀。
+
+**原因**：漫画站的 `eps.title` 常已包含编号（manga_site_g实测 `第3話`），插件又按
+`第${order}话 ${title}` 拼接，导致「第3话 第3話」。繁简写法还不一致（话/話）。
+
+**修复**：抽一个 `chapterTitle(order, name)` 助手，两处（详情章节块、阅读页标题）共用：
+站点标题匹配 `^第\s*\d+\s*[话話]` 时**直接用原文**（编号不一致时也尊重站名），否则才拼
+`第${order}话 ${name}`；`name` 为空时回退纯前缀。别在两个调用点各写一套拼接。
+
+**真实案例**：`manga_site_g.plugin.js` 1.0.0（2026-11-08）：首版详情章节全部重复，
+统一助手后详情与阅读页标题一致。
+
+### 详情页「单本 / 合集」双形态：合集章节目录服务端分页，只读首页会静默丢章
+
+**症状**：合集型作品的详情只列出 12 话（页面上明明写着「章節：39 話」），后面的章节点不到；
+单本作品详情正常。没有报错、条数也「看着正常」，极易当成站点就这些内容。
+
+**原因**：站点把「单本」与「合集」做成同一模板的两态：单本给页缩略图网格
+（`li.gallary_item` + 阅读按钮），合集改渲染章节目录容器（manga_site_h 是 `#sr_pub`），
+且**章节目录本身服务端分页**（12 话/页；`data-pageurl` 带 `[#page#]` 占位，HTML 里
+URL 编码成 `%5B%23page%23%5D`）。只解析首页 = 静默截断，`detail` 不报错、宿主照常渲染 12 条。
+
+**修复**：
+1. **先判容器再分支**，别假设「详情页必有页网格」：有章节目录容器（`#sr_pub` / `.chapter-list` /
+   `.episode-list`）走合集分支，有页网格走单本分支；两态都要各自跑 fixture 验证。
+2. **2026-11 起首选 `chapter.next` 把分页交给宿主**：`fetchDetail` 只回当前页章节 +
+   `next: {url, label?}`，宿主「加载下一页」按需以 `next.url` 再调 `fetchDetail` 并追加
+   （数据模型见 `data-model.md`「章节目录分页」；manga_site_h 1.1.0 首例）。别再在插件里串行抓完
+   所有目录页——页数一多整页会被拖慢，中间失败还只能静默缺章。
+   - 需要老宿主也能用的站（或宿主未升级）才退回「插件内补取」：按 `ceil(total/per)` 补后续页，
+     上限自设并在触顶时 `console.warn`，别无限串行。
+3. **用容器属性当判据，别用「章節：N 話」这类展示文案**（站点措辞各不同，且文案可能缺省）；
+   抓到条数与 `data-total` 对不上时留痕。
+4. 单本作品的整本图序也别数详情页网格（manga_site_h 只内联前 12 张），以阅读端点为准（见 #110）。
+5. 合集详情页常同时有「列表 / 縮略圖」两套服务端渲染（manga_site_h `?mode=grid`）：缩略图模式才有
+   章节封面/`第N話` 角标/页数子标题；列表模式可作解析兜底，但别把两套 DOM 混在一个选择器里。
+
+**真实案例**：`manga_site_h.plugin.js` 1.0.0（2026-11）：`/photos-index-aid-401463.html`「年年合集」
+`data-total=39`、`data-per=12`，首版只出 12 话；补取 page 2~4 后 39 话齐全。
+1.1.0 起改 `?mode=grid` + `chapter.next`，页 1 只回 12 话、按钮补 page 2（`_fixtures/manga_site_h/analysis.md`）。
+
+### 页面内嵌的 JS 对象不是 JSON：`initData({...})` 带尾逗号，`JSON.parse` 直接抛
+
+**症状**：阅读页图序解析恒失败/恒空，`JSON.parse` 报 `Unexpected token ']'`；
+同一段对象在浏览器控制台里看着完全正常，站点也没改版。
+
+**原因**：站点把配置写成 **JS 对象字面量**而非 JSON，例如
+`mReader.initData({"page_url":["....jpg",],"page_size":[[2150,3035],]})` ——
+**尾逗号是合法 JS、非法 JSON**。配平截取（`extractBalancedJson`）只解决「前后有杂字」，
+不解决尾逗号；直接 `JSON.parse` 必然抛。
+
+**修复**：
+1. 配平截取后先 `,\s*([\]}])` 清洗再 `JSON.parse`；模板已提供 `parseLooseJsObject(text, anchor)`。
+2. 仍失败时只抽必需字段兜底（如 `/"https?:\/\/[^"]+\.(?:jpe?g|png|webp)[^"]*"/g`），
+   并 `console.warn` 留痕——别静默返回空数组让用户以为「这一章没图」。
+3. 校验「解析出的张数 == 站点声明的页数」，不一致先怀疑尾逗号/字段名而不是站点改版。
+
+**真实案例**：`manga_site_h.plugin.js` 1.0.0（2026-11）：`/photos-item-aid-<aid>.html` 的图序在
+`mReader.initData(...)` 里，646 页的合集首版 `JSON.parse` 直接被尾逗号打挂（`_fixtures/manga_site_h/item-402575.js`）。
+
+### 图片 CDN 带时效签名（`verify=`）：去掉即 403，图序必须每次现取不能落盘
+
+**症状**：列表封面正常，详情画廊/阅读页图片全 403 或全裂；把图片 URL 的 `?verify=…` 去掉后
+更彻底（有些图连列表里都打不开）。看着像图片 CDN 挂了或防盗链，实际是**签名过期/被摘掉**。
+
+**原因**：图片走独立 CDN 且逐图签名（manga_site_h：`http://img5.qy0.ru/...jpg?verify=<过期秒>-<hash>`，
+TTL≈2h），签名由详情/阅读页**服务端现发**，不能静态构造；去掉参数是 403（不是 200 占位），
+容易误判成防盗链。封面缩略图（`t4.qy0.ru`）无签名、长期有效——两套 URL 别混用。
+
+**修复**：
+1. 每次动作现取签名（阅读页/详情页各取一次即可，两份共用同一批图序）；
+2. **不要把带签名的图序写进 `$lib.storage` 长期缓存**；要缓存就缓存解析结果之外的稳定 id；
+3. 签名 TTL 到期由「重进详情/阅读页」自然刷新——如实写进 `analysis.md`/已知限制，
+   别让用户以为是坏图；`$lib.http` 抓图**不需要**额外 Referer（多写可能被判死链）；
+4. 两协议都通时统一升 https（iOS ATS）；站点常见 `////host/...` 四斜杠，取图前先归一。
+
+**真实案例**：`manga_site_h.plugin.js` 1.0.0（2026-11）：`verify` 有效期内 200、去掉回 403；
+`t4.qy0.ru` 缩略图无签名。详见 `_fixtures/manga_site_h/analysis.md`。
+
+### check/canExclude 的排除值要映射到站点的独立排除参数，不是同 key 加 `-`
+
+**症状**：搜索页勾了「排除 X」完全没效果（结果条数与只勾包含时一模一样），插件不报错；
+用户在 UI 里看到筛选芯片是生效态，结果却没变。
+
+**原因**： check 编码把排除压进同一个 key（`cate=5,-6`），但不少站把包含/排除
+做成**两套参数**（manga_site_h：`cate` / `xcate`、`tag` / `xtag`、`u` / `xu`）。原样把 `-6` 发给站点，
+服务端把 `-6` 当未知值忽略 → 静默无筛选（同 #59 的「宽松兜底」家族）。
+
+**修复**：
+1. 解析组合串时先按 `,` 拆、把 `-` 前缀项摘出来，分别写进站点的包含/排除参数；
+2. 同时兼容宿主直接给 `xcate=` / `xtag=` 的形态（两者并存时按并集去重，别重复发）；
+3. 选项声明照旧用 `type:'check' + canExclude:true`（宿主 UI 语义），映射由插件自己负责；
+4. 验证口径：**只包含 vs 包含+排除**的条数或首条 id 集合必须不同——注意选「真能排除掉」的项
+   （父分类天然包含子分类时，排除子分类条数不变，属正常而非失效；manga_site_h 要用 `tag=巨乳&xtag=NTR`
+   这类无关维度验，12910 → 625）。
+
+**真实案例**：`manga_site_h.plugin.js` 1.0.0（2026-11）：`cate=5,-6` 首版只发 `cate=5`；
+映射成 `cate=5&xcate=6` 后语义正确，`tag=巨乳&xtag=NTR` 的 12910 → 625 可复现。
+
+### `data-video` 属性名没变，值却从 m3u8 换成了播放接口地址
+
+**症状**：详情页视频无法播放，iOS AVPlayer 报「在此服务器上找不到所请求的 URL」（HTTP 404）；
+DevConsole/详情页海报正常显示（海报是独立图片），插件不报解析错误，`video.url` 看起来是一个普通站内地址。
+
+**原因**：站点改版把内嵌媒体地址换成了**播放接口入口**，属性名保持不变（video_site_g 2026-11：
+`data-video="/api/posts/<id>/playback#<index>"`，`#` 后是同帖视频序号）。旧插件把 `data-video`
+原样塞进 `video.url`，宿主当媒体 URL 请求 → 404。该地址直接 GET 也回 404，POST JSON（`{}`）
+才返回 `data.videos[{index,url}]`，`videos[].url` 才是带 `auth_key` 的 m3u8。
+
+**修复**：
+1. 判形态：`video.url` 只放能以 `#EXTM3U` / `.mp4` 直取的地址；值是 `/api/.../playback` 这类
+   接口路径时，改用 `poster + target.play`（懒解析型），并实现 `fetchPlayUrl`；
+2. `fetchPlayUrl` 里去掉 `#` 片段再请求（片段不会发给服务端），用序号选 `videos[]`——
+   有 `index` 字段就精确匹配（缺档报错，**别回退首条**，否则用户点第 2 个播到第 1 个）；
+   全无 `index` 才按数组下标降级；错误带接口 URL 与序号；
+3. 旧页若仍是 m3u8 直链，按 `.m3u8/.mp4` 形态继续走 `video.url`（直嵌型），不要强制懒解析；
+4. 若接口还下发 `cdn.authKey/authValue/app`，先 curl 验证 m3u8/key/ts 是否强制这些头——
+   当前 video_site_g 的 CDN 未强制（无头 200），宿主 video 契约没有自定义头字段，强制时属宿主侧缺口。
+
+**真实案例**：`video_site_g.plugin.js` 1.5.0（2026-11）：改版前 `data-video` 是 m3u8 直链；
+改版后 6 帖采样均为 `POST /api/posts/<id>/playback` → `videos[]`，`manifest_method:'GET'`。
+
+### 详情首章页数极大时，整章画廊会拖垮详情首屏与整个插件
+
+**症状**：打开某些漫画详情要等 ~5s 才出内容；等待期间与返回后，整个插件（列表、其它详情）
+都发顿、不跟手。分类页本身很快（1 个请求、~0.4s、无残留任务），很容易被误判成「该分类页
+留下了定时器/观察者/下载任务」。
+
+**原因**：插件把「首章预览」做成 `fetchDetail` 里整章拉齐（`pages?page=1..N` 全并发）。
+重口类作品首章可达 1283 张，接口每页 40 张 → 33 个并发请求；iOS 实测
+`execute detail total=5108ms`，33 个在途请求占满共享 JS 队列与 `URLSession`，
+期间后续详情/列表的请求全部排队。
+
+**修复**：
+1. 首章画廊 + 推荐改 `delayed` 段，`fetchDetail` 只留详情 + 章节列表
+   （两者互不依赖时并行发，别串行）；
+2. 首章画廊改「预览」：先取第 1 页读 `total`，超过上限（如 120 张）**整块省略**；
+   未超限再补剩余页（≤3 个请求）。阅读页 `pages` 仍是全量，预览省略不等于丢页。
+   **升级为 `gallery.pagination` 分批（不再设上限），见 #115；** 本条保留为
+   历史修复与实测数据；
+3. 在 `_fixtures/<id>/analysis.md` 记明上限与理由；验证看 `detail-segments`：
+   超长首章回空、普通作品回全量。
+
+**真实案例**：`manga_site_g.plugin.js` 1.1.2（2026-11）：comic `6ae362a6…`（4736P）首章
+1283 张；修复后 `execute detail` **5108ms → 755ms**，详情请求数 **44 → 13**，
+`detail-segments --segments gallery` 对超长首章回空、普通作品回 23 张。
+
+### 阅读器一次并发拉完整章页，长章节会拖垮阅读页与整个插件
+
+**症状**：打开 1000+ 页的章节，阅读页首帧要等数秒；等待期间与返回后列表/详情发顿；
+插件侧 `fetchReadingPage` 只被调用一次，但网络面板同一时刻出现 30+ 个 pages 请求。
+
+**原因**：旧契约 `ReadingPage.pages` 是整章数组，插件为拿到全量在 `fetchReadingPage` 里
+对 `pages?page=2..N` 做 `Promise.all`（manga_site_g 1283 张 = 33 批、32 个并发）。宿主没有
+「再要一批」的入口，插件只能一次给完；在途请求占满共享 JS 队列/URLSession。
+
+**修复**：
+1. 宿主分页模式带 `entry.page >= 1`；插件只请求这一页，回该批 `pages` +
+   `pagination:{strategy:'page', page, pageSize, total, totalPages, hasMore}`；
+   `total` 是章内总张数、`pageSize` 是固定批大小（宿主窗口化续读/跳页用）；
+2. 不带 `entry.page`（旧宿主 / CLI `--all-pages`）才回整章全量；
+3. 宿主在滚到已加载末页附近取下一批，单飞去重；章内 `hasMoreAfter` 时禁止提前拉下一章；
+4. 画廊同理：延迟段 key `gallery:<首章order>` + `gallery.pagination`（游标），每次一页；
+   **续批失败必须抛错**（空 gallery 会被宿主当成「已到底」，用户无法重试）；
+5. 向上跨章由宿主先取上一章第 1 批读 `totalPages/pageSize`、再取末批；批大小要与接口页
+   一致，游标式分页宿主只能回退整章全量；
+6. 非末批必须返回**恰好 pageSize 个元素**：过滤掉非法 media 会让宿主按固定批大小算出的
+   绝对页序整体漂移（进度/跳页错位）；无法出 URL 的页保留空占位。宿主对「同批钳回 /
+   游标未推进」的空回包直接按到头处理。
+
+**真实案例**：`manga_site_g.plugin.js` 1.2.0（2026-11）：4736P 作品首章 1283 张/33 批；
+iOS 合成 10 页/批 3 的 UI 用例验证「续读落 8/10、窗口可扩到 10/10、首批滚动到 10/10」；
+真实详情画廊横滑 40 张 → 120 张。CLI：`reading --page 1/2` 各 1 请求，
+`--all-pages` 仍 14 张。

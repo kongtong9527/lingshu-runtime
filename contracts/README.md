@@ -2,7 +2,7 @@
 
 > 本目录是**跨端契约的唯一事实源**：卡片 DSL 的机器可读 schema、`$lib` 注入面清单、跨端 conformance 语料。
 > 三端（runtime 的 Node 沙箱 / DevConsole 的 BFF 与预览 / iOS 的 JavaScriptCore 宿主）都从这里取契约，
-> 并由 `scripts/contract-gates/` 的四道门在 CI 里强制一致——**禁止只改一端**。
+> 并由 `scripts/contract-gates/` 的六道门（0–5）在 CI 里强制一致——**禁止只改一端**。
 >
 > 归属与发布口径见 `../docs/opensource/repo-whitelists.md` §5。
 >
@@ -19,11 +19,11 @@
 | 文件 | 是什么 | 消费者 |
 | --- | --- | --- |
 | [`card-dsl.schema.json`](card-dsl.schema.json) | 卡片 DSL v1 的 JSON Schema（2020-12）：节点/颜色/格式化值/跳转/写侧调用/筛选组 | 插件作者、各宿主、门 1、门 3、iOS 单测 |
-| [`lib-api.json`](lib-api.json) | `$lib` 注入面的机器可读清单：7 个宿主命名空间的方法与参数个数、8 个第三方库的注册表、`contractVersion`（**契约版本**，插件 `minRuntimeVersion` 的基准；与 runtime 包版本是**两条号段**）、`surfaceHash`（注入面指纹） | 门 2 |
+| [`lib-api.json`](lib-api.json) | `$lib` 注入面的机器可读清单：7 个宿主命名空间的方法与参数个数、8 个第三方库的注册表、`contractVersion`（**契约版本**，插件 `minRuntimeVersion` 的基准；与 runtime 包版本是**两条号段**）、`surfaceHash`（注入面指纹）、`entryApiHash`（页面入口结构指纹，/ 七入口 + `PageEntry.segments`） | 门 2、门 4 |
 | [`lib-api.md`](lib-api.md) | 上者的**人读版**（签名/单位/缺省值），插件作者的签名依据 | 插件作者、门 2（文档腿） |
 | [`conformance/`](conformance/) | 跨端语料：每个节点类型一份「最小 + 边界」卡片 JSON + 期望（回退判定 / warnings / 计数） | 门 3、iOS `CardDSLConformanceTests` |
 
-## 四道门（`npm run contract:check`）
+## 六道门（0–5，`npm run contract:check`）
 
 | 门 | 脚本 | 钉死什么 | 腿 |
 | --- | --- | --- | --- |
@@ -31,11 +31,13 @@
 | 1 字段集合 | [`field-set.mjs`](../scripts/contract-gates/field-set.mjs) | schema ↔ `runtime/src/types.ts` ↔ `ios/**/CardModels.swift` 的**逐容器字段集相等**（含必填集合比对、`CardNode.CodingKeys` 并集） | 三方 |
 | 2 `$lib` 签名 | [`lib-api.mjs`](../scripts/contract-gates/lib-api.mjs) | `lib-api.json` ↔ Node **真跑** `createSandbox()` 反射 ↔ iOS 桥静态抽取（键名 + 形参个数）↔ `lib-api.md`；**L4 版本腿**：iOS `PluginRuntimeContract.version` ↔ 契约 `contractVersion` **恒等**、`runtime/package.json` 版本 **≥** 契约版本、**注入面指纹** `surfaceHash`（改了面必须显式决定：递增契约版本，或 `--record-surface-hash`） | 五腿 |
 | 3 conformance | [`conformance.mjs`](../scripts/contract-gates/conformance.mjs) | 同一份语料同时喂 JSON Schema 与 runtime `validateCardDSL`；**字段覆盖率**（schema 声明的每个字段都必须被某个合法语料真实用到） | schema + runtime + iOS 单测 |
+| 4 页面入口 | [`entry-api.mjs`](../scripts/contract-gates/entry-api.mjs) | `PageEntry`/`ClickOrigin`/`PageSource` 形状 ↔ 每个插件与模板的**七个页面入口 + 详情分段入口**（`fetchDetailSegments`，可选）首参名必须是 `entry`（三个旧 context 类型必须已删除）↔ **宿主真跑探针**（`executeRun` 必须原样传 entry，url-only 必须成立；community_site_a fixture 真跑 list/search）↔ iOS/DevConsole 透传腿（含 list 也透传）；**结构指纹** `entryApiHash`（改了入口结构必须显式决定：递增契约版本或 `--record-entry-hash`） | 四腿 |
+| 5 插件清单 | [`manifest.mjs`](../scripts/contract-gates/manifest.mjs) | `manifest.json` ↔ 插件头逐字段相等 + 受控字段/旧字段 + TS/Swift 字段集 | 插件头 + manifest + 两端字段集 |
 
 ```bash
 # 母仓（workspace 布局）
 npm run -w runtime build      # 门 2/3 消费 dist
-npm run contract:check        # = build + 四道门
+npm run contract:check        # = build + 六道门
 CONTRACT_REQUIRE_ALL=1 npm run contract:gate   # 母仓 CI：三方必须齐备，缺腿即红
 # 公开仓（仓根布局：`runtime/` 即仓根，`runtime/src/**` → `src/**`）
 npm run build && node scripts/contract-gates/run.mjs     # 或 npm run contract:check
@@ -55,6 +57,6 @@ node scripts/contract-gates/conformance.mjs --record     # 只补缺失的 expec
 | 缺口 | 影响 | 计划 |
 | --- | --- | --- |
 | `ListItem` 信封本体（`tags`/`badges` 归一化、`coverWidth/Height` 真实比语义） | 老卡字段没有三方门，靠 iOS `ListItemBadges.swift` 单源纪律 | 下一个契约批次 |
-| `ContentBlock` 详情/阅读块、`Listing`/`PluginContext` 等插件接口 | 同上（`types.ts` 已有类型，无 schema/语料） | 下一个契约批次 |
+| `ContentBlock` 详情/阅读块、`Listing`/`PageEntry` 等插件接口 | 同上（`types.ts` 已有类型，无 schema/语料）；**页面入口签名已由门 4 覆盖**（/ 七入口），块内字段仍无门 | 下一个契约批次 |
 | 筛选组联动求值的**行为**等价 | 语料只覆盖 `CategoryGroup` 的字段集与解码，不覆盖显隐/清子求值 | 各端自带单测（`FilterStateTests` / `filters-linkage.test.ts` / `FilterLinkageTests`） |
-| codegen（由 schema 生成 Swift 模型 + 文档字段表） | 暂无；先用四道门把漂移钉死 | Phase 4 可选 |
+| codegen（由 schema 生成 Swift 模型 + 文档字段表） | 暂无；先用五道门把漂移钉死 | Phase 4 可选 |

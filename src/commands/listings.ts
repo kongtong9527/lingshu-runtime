@@ -1,5 +1,5 @@
 import { executeRun, findPluginFile, resolvePluginDir, type RunOptions } from './run.js'
-import { linkedItemsFor, validateListingFilters } from '../filters-linkage.js'
+import { isVisibleForParent, linkedItemsFor, validateListingFilters } from '../filters-linkage.js'
 
 export interface ListingsOptions {
   dir?: string
@@ -48,7 +48,7 @@ export async function listingsCommand(pluginId: string, options: ListingsOptions
      * - 摘要：分节单组（sections，与 items 二选一）按节计数、首选项取首节首叶子；
      *   多选 tag 样式（display:'tags'）后缀 ·tag 标注展示形态（状态/编码与复选框一致）。
      * - 验证：用「category + 每组首选项」调**消费该筛选的动作**——`list` 叶子走 `fetchList`
-     *   （`context.category`），`tags` 叶子走 `getTags`（`TagContext.category`）；
+     *   （`entry.category`），`tags` 叶子走 `getTags`（`entry.category`）；
      *   带 `url` 时一并传（宿主也是 url + category 一起给，筛选栏挂在页面通道上）。
      *   **只提示不置 exitCode**：站点反爬拦截/离线 fixture 单页喂多 URL 都可能失败，
      *   与「不冒充能力」原则一致——目录页本身出内容才是通过标准。
@@ -129,6 +129,8 @@ export async function listingsCommand(pluginId: string, options: ListingsOptions
             .slice(0, 4)
           for (const pv of parentVals) {
             if (comboCount >= 8) break
+            // 子组在该父值下被 visibleWhen 隐藏时，用户组合不出这个筛选（隐藏组不编码），跳过
+            if (!isVisibleForParent(child, pv.id)) continue
             const childLeaves = linkedItemsFor(child, pv.id) ?? filterLeaves(child)
             const cv = (childLeaves as any[]).find(
               (leaf: any) => leaf && leaf.id !== undefined && leaf.id !== null && leaf.id !== '',
@@ -193,8 +195,9 @@ export async function listingsCommand(pluginId: string, options: ListingsOptions
           ? `  [原页=${pageAddress}]`
           : '  ·无原页'
 
-      // 探索页条目（listings-first）：kind==='explore' 的叶子内容形态 = getExplore(context)
-      // 聚合 feed（ExploreSection[]），url 为探索页标识（缺省 = 默认探索页）。
+      // 探索页条目（listings-first）：kind==='explore' 的叶子内容形态 = getExplore(entry)
+      // 聚合 feed（ExploreSection[] legacy 全量，或 ExploreResult 分页信封），
+      // url 为探索页标识（缺省 = 默认探索页）。
       // 不消费 category/filters——走 getExplore 验证，不调 fetchList。
       if (kind === 'explore') {
         leafCount += 1
@@ -202,13 +205,23 @@ export async function listingsCommand(pluginId: string, options: ListingsOptions
         if (node?.url) runOpts.url = node.url
         try {
           const result = await executeRun(pluginFile, 'explore', undefined, runOpts)
-          const sections = Array.isArray(result) ? result : []
+          // 归一化：Array = legacy 全量；Object（含 sections）= 分页信封首页。
+          const sections = Array.isArray(result)
+            ? result
+            : Array.isArray((result as any)?.sections)
+              ? (result as any).sections
+              : []
+          const pagination = !Array.isArray(result) ? (result as any)?.pagination : undefined
           const titles = sections
             .map((s: any) => s?.title)
             .filter(Boolean)
+            .slice(0, 8)
             .join(' / ')
+          const pageInfo = pagination && typeof pagination === 'object' && 'hasMore' in (pagination as any)
+            ? ` [page=${(pagination as any).page ?? 1} hasMore=${(pagination as any).hasMore}]`
+            : ''
           console.log(
-            `  ${indent}✓ ${name} [kind=explore]${target ? `  [${target}]` : ''}${originTag} -> ${sections.length} 个分区${titles ? `: ${titles}` : ''}`,
+            `  ${indent}✓ ${name} [kind=explore]${target ? `  [${target}]` : ''}${originTag} -> ${sections.length} 个分区${pageInfo}${titles ? `: ${titles}${sections.length > 8 ? ' …' : ''}` : ''}`,
           )
         } catch (err: any) {
           console.error(`  ${indent}✗ ${name} [kind=explore]${target ? `  [${target}]` : ''}${originTag} -> ${err.message}`)
@@ -219,15 +232,20 @@ export async function listingsCommand(pluginId: string, options: ListingsOptions
       }
 
       // 标签索引条目：kind==='tags' 的叶子内容形态 = getTags()（legacy TagGroup[] 全量云，
-      // 首字分组；或 TagResult 分页云，本页 groups + pagination，见 TagContext）。
+      // 首字分组；或 TagResult 分页云，本页 groups + pagination，入口即 `PageEntry`）。
       // url 为索引页 URL（仅展示/回退），验证走 getTags，不调 fetchList。
       // tags 叶子的 filters **同样消费**——选中项与 listing.category 合并成组合串，
-      // 经 `TagContext.category` 透传（与 fetchList 的 context.category 同口径），
+      // 经 `entry.category` 透传（与 fetchList 的 entry.category 同口径），
       // 故筛选验证也走 getTags（不是 fetchList）。
       if (kind === 'tags') {
         leafCount += 1
+        // 基础 category 一并传（与 iOS `mergedCategory(base:filters:)` 同口径）：索引页用
+        // category 里的内部键分流多张标签云（manga_site_j 的 `source=artists`、kvs_site_a 的
+        // `type=album`），不传 = 每张云都验成默认那张、静默验错内容。
+        const tagsOpts: RunOptions = { dir: options.dir, fixture: options.fixture }
+        if (node?.category) tagsOpts.category = node.category
         try {
-          const result = await executeRun(pluginFile, 'tags', undefined, { dir: options.dir, fixture: options.fixture })
+          const result = await executeRun(pluginFile, 'tags', undefined, tagsOpts)
           // 归一化：Array = legacy 全量；Object（含 groups）= 分页信封首页。
           const groups = Array.isArray(result) ? result : Array.isArray((result as any)?.groups) ? (result as any).groups : []
           const pagination = !Array.isArray(result) ? (result as any)?.pagination : undefined

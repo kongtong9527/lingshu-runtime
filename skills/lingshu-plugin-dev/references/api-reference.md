@@ -8,6 +8,7 @@
 
 - [$lib.http — 网络请求](#libhttp--网络请求)
 - [$lib.storage — KV 存储](#libstorage--kv-存储)
+- $lib.settings — 用户偏好
 - [$lib.util — uuid 与随机数](#libutil--uuid-与随机数)
 - $lib.ui — 插件直问用户
 - [$lib.cheerio — HTML 解析（cheerio）](#libcheerio--html-解析cheerio)
@@ -159,6 +160,29 @@ $lib.storage.clear(): void
 
 用途：缓存、分页游标、配置。值必须是字符串（对象请 `JSON.stringify`）。
 
+## $lib.settings — 用户偏好
+
+```typescript
+$lib.settings.get(key: string): unknown   // 用户值或 undefined
+```
+
+宿主按 run 注入、**只读、不持久**；插件自己持有 `default` 常量（schema 与取值共用同一份）。与 `$lib.storage` 严格分家：settings = 宿主管的注入式用户偏好，storage = 插件自管的文件持久缓存。
+
+```javascript
+function getSettingsSchema() {
+  return [
+    { key: 'apiLine', label: '接口线路', type: 'select', default: '1', options: [{ value: '1', label: '主线路' }] },
+    { key: 'hd', label: '优先高清', type: 'switch', default: false },
+    { key: 'refresh', label: '刷新令牌', type: 'action', buttonText: '刷新' },
+  ]
+}
+function runSettingAction(key) { return { message: '已刷新' } }   // action 型按钮的副作用
+```
+
+- 值类型：`select`（带 `options`）/ `switch` / `text`，各带 `key`/`label`/`default`；`action` 是按钮，点击调 `runSettingAction(key)`。
+- 验证：`lingshu run <id> list --settings '{"apiLine":"2"}'`、`lingshu run <id> setting-action refresh`。
+- 不要用 settings 存缓存/登录态；需要跨 run 持久化用 `$lib.storage`。
+
 ## $lib.util — uuid 与随机数
 
 ```typescript
@@ -197,7 +221,7 @@ $lib.ui.showMessage(text: string): void   // toast，fire-and-forget
 $lib.ui.launchUrl(url: string): void      // 打开外链，fire-and-forget
 ```
 
-**与登录表单（字段 schema）的边界**：pre-run 就知道的输入（账号/密码）走声明式 `getAccountSchema` + `inputs`；**run 中途才发现要问的**（验证码、二次确认、进度 toast）走 `$lib.ui`。
+**与登录表单（字段 schema）的边界**：pre-run 就知道的输入（账号/密码、**登录表单内的图形验证码**）走声明式 `getAccountSchema` + `getAccountCaptcha` + `inputs`（见 `data-model.md`「账号登录」）；**run 中途才发现要问的**（后台续登、二次确认、进度 toast）走 `$lib.ui`。
 
 **典型场景：验证码登录**（见 `lingshu-plugins/ccc.plugin.js`）：
 ```javascript
@@ -213,6 +237,9 @@ async function doLogin(account, pwd) {
 ```
 
 > **窄口径**：`$lib.ui` 只收「插件直问用户」类（验证码/确认/toast/开链接）。结构化选择器（如收藏夹子选择）仍是宿主编排的多 run 流，**不**塞进 `$lib.ui`。
+> **验证码分工**：登录**表单内**的图形验证码走声明式 `AccountSchema.captcha` +
+> `getAccountCaptcha`（宿主内嵌图 + 刷新，见 `data-model.md`「账号登录」）；上面的 `$lib.ui` 写法
+> 保留给**无表单上下文**（后台续登/刷新令牌时现问）。
 > **headless**：CLI/无 UI 环境下 `showInputDialog`/`confirm` 清晰报错（要求交互式宿主）；`showMessage`/`launchUrl` 静默 no-op。测试经宿主 handler 返回 canned 响应（等价 HTTP fixture 回放）。
 
 ## $lib.cheerio — HTML 解析（cheerio）

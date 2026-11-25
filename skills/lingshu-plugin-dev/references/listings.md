@@ -12,11 +12,11 @@ listing 可携带**本目录页专属筛选组** `filters?: CategoryGroup[]`
 启用项并入 `category` 后调 `fetchList`；**不持久化**（区别于搜索页按源持久化）。
 listing 可带 `url`（页面通道）与 `children`（导航树）。
 **探索页条目（listings-first）**：`kind:'explore'` 的 listing 是**探索页**而非列表页——
-内容 = `getExplore(context)` 的聚合 feed；**可配置多个**（多 `url` 多探索页，url 透传为
-`getExplore(context).url`，插件按 context 分支），不消费 `category`/`filters`。
+内容 = `getExplore(entry)` 的聚合 feed；**可配置多个**（多 `url` 多探索页，url 透传为
+`getExplore(entry).url`，插件按 `entry.url` 分支），不消费 `category`/`filters`。
 
 **标签索引条目**：`kind:'tags'` 的 listing 是**标签索引页**而非列表页——
-内容 = `getTags(context?)` 的标签云（首字分组全量云 = 裸 `TagGroup[]`；分页排序云 = `{groups, pagination}`
+内容 = `getTags(entry)` 的标签云（首字分组全量云 = 裸 `TagGroup[]`；分页排序云 = `{groups, pagination}`
 信封，`sort` 服务端排序 + `page` 分页）；`url` 为索引页 URL（仅展示/回退），
 验证走 `getTags` 首页（空索引判失败），不调 `fetchList`、不消费 `filters`。
 
@@ -31,7 +31,7 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
    组）——把各目录页独有的组放进 `Listing.filters`；只有 search 真正消费的组
    才留在 `getCategories`（见下条）。
 3. **getCategories 只保留 search 真正消费的组**：筛选表单每组必须有实效
-   （应用后经 `search(query, {category})` 生效）。目录型内容迁到
+   （应用后经 `search({ query, category })` 生效）。目录型内容迁到
    `getListings()`，不要把 `fetchList` 才消费的组留在筛选表单。
 4. **无 search 但有 getCategories → 应提供 getListings**：没有搜索能力的源
    不展示筛选表单，分类内容只能经 listings 目录页触达。
@@ -71,7 +71,11 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
    `parseQueryString` 须**后者覆盖**而非抛错（同名后者覆盖契约），`check` 须把逗号并集
    逐项拆分再按站点参数形态重发（PHP 数组参数逐项输出）；不冒充多选（站点允许多标签则用 check）。
    宿主渲染身份必须用组下标（勿 `key={g.key}` / `id == key`，同 key 会撞身份串组），分节组内按节下标 +
-   叶子 id（勿只用叶子 id），编码与计数按 key 去重。
+   叶子 id（勿只用叶子 id），编码与计数按 key 去重。UAA 四频道面板是同一形态的扩展案例：
+   单面板 9–21 个分区、分类与标签都可多选，标签二次点击变**排除**（站点用独立参数
+   `excludeTags`，不是 `-` 前缀）——标签分区声明为一个 `check` + `sections` + `display:'tags'` +
+   `canExclude:true` 的组，`fetchList`/`search` 把宿主编码出来的 `-` 前缀拆回
+   `excludeTags` / `excludeCategories`。
 9. **落地列表页筛选（manga_site_a 每日更新星期）**：筛选若只在「点「更多」进入的落地页」才出现
    （manga_site_a 首页每日更新分区 → `/comics/ranks/daily`，星期切换在该页才有），它是**落地页
    属性**：`getExplore` 的 `ExploreSection.viewMore` 用 `{ action:'list', url, filters:[星期组] }`，
@@ -79,7 +83,10 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
     宿主升级）。不要塞进首页分区内联。每日更新「今日/周一…周六」是**服务端
    能力**（点星期发 `GET /api/comic/daily?date=YYYY-MM-DD`，date=本周对应日期）——用稳定
    token（`today/sun…sat`）作 items id，`fetchList` 用 `$lib.dayjs` 换算出本周日期再请求，
-   不写死日期（每周漂移）。
+   不写死日期（每周漂移）。**落地页的静态排序档两处都声明更好**（community_site_a 专题页案例）：
+   跳转携带那份让筛选行首帧就位，`fetchList` 结果再自声明同一份覆盖深链/历史
+   进页；档位照站点该页自己的控件抄（同一站两个页面的 sort 值可能不同，见 data-model
+   ListResult 节）。
 10. **H动画「默认=热门推荐」≠ 全量 API**：`/anime`（无参）与 `/anime/?channel=0` 等价
     （热门推荐= `custom?id=0`），但 `/api/video`（默认全量）内容不同。频道 tab 默认
     category 应写 `resource=anime&animeChannel=0`（热门推荐），用户选频道后合并覆盖
@@ -92,9 +99,16 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
     （section + section-custom），需按「标题|更多url」去重。
 12. **单分区首页不设 explore（video_site_e 案例）**：`kind:'explore'` + `getExplore`
     是为**多分区聚合**准备的——首页只有一个分区时，explore 只会原样复刻一个列表，
-    反而丢掉翻页（`getExplore` 不消费 `page`）。此时首页 listings 项做**普通列表**
+    且只有站内本来就是**扁平无限流**时它才值得（分页见 data-model.md「探索页分页」与 
+    `getExplore` 现在**可以**消费 `entry.page`，但只有首分区是逐页流的源才该回信封）。
+    只有一个分区且站内翻页落到独立频道页时，首页 listings 项做**普通列表**
     （`fetchList` 拉首页，第 1 页 URL 即首页；翻页若站内即指向某频道页，如
     `/` 的分页链接指向 `/latest-updates/N/`，则翻页并入该频道）。多分区才用 explore。
+    **判据是分区数，不是条目数量**（live_site_a 案例，2026-10）：纯接口聚合源有 136 个平台，
+    曾因「平台做成页签会挤爆导航」而写成单分区 explore，用户要的却是列表 → 1.1.0 改回普通
+    列表页（`{ name: '全部平台' }`，无 `url`/`category` = 默认列表）。**页签始终只有一个**，
+    条目再多也只是这一页很长；改形态时把 `getExplore`、`kind:'explore'` 条目与 `manifest.json`
+    的 `explore` capability 一起删干净（声明与实际导出不一致时，宿主仍会显示一个点开就报错的页签）。
     **「多分区」不限于多个接口/多个页——同一页并排的多个区块也算**（kvs_site_a 社区页案例，2026-10）：
     `/members/` 一页里并排着成员榜 + 新私密视频 + 新私密图集 → 该目录页走 `kind:'explore'`
     （三分区），**三个分区各自都有 `viewMore`**（成员榜 → `/members/` 列表页 + 排序 `filters`；
@@ -135,6 +149,10 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
 不要为每个取值造一个子结点。**无封面但条目量大、有自然分组键的纯文字索引仍
     优先 `kind:'tags'` 标签云**（video_site_j `/model` 案例：987 模特无封面、flight 自带 `country`，
     按日本/中国/韩国/其他/待确认分组，`getTags` 返回 `TagGroup[]`，每项 `target` 进作品列表）。
+    **同一源有多张标签云**（类型云 + 画师云）时，用 `Listing.category` 里的内部键分流
+    （manga_site_j `source=artists`，与 kvs_site_a `type=album` 同型）：`getTags` 从 `entry.category`
+    读，宿主合并基础 category 后透传（iOS `mergedCategory` 与 `runtime listings` 同口径；
+    内部键只做插件分流、不拼进站点 URL）。
     - **children 的叶子在宿主上就地渲染内容**：iOS 发现页把导航树按 DFS 展平成一条叶子页序列、
       渲染成**分级页签**（每层一条页签行 + 单一分页器），叶子照常渲染列表/探索页/
       标签索引页——**别再以「宿主只渲染可折叠文字树、封面会被丢掉」为由劝退 children**（该前提
@@ -156,13 +174,18 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
       该案例落点是会员作品页（**能承接下钻的页面通道**），该列表页同时是「社区」探索页里成员榜
       分区的 `viewMore` 落地页（规则 12）；封面有则给真图、**无则填站点自己的占位图**，
       见 pitfalls.md「封面缺失别留空」。
+    - **动态目录树的叶子与专辑同 URL 形态时**（example.com 的 `/porn/album/...`，层级不固定、只有
+      抓完页面才知道是专辑还是单期）：列表卡统一挂 `target:{action:'list',url}` 逐级下钻（每级是
+      网格 + 翻页），**叶子期交给 `ListResult.redirect` 收敛**（抓到内容页回
+      `{ items:[降级条目], redirect:{action:'detail',url} }`，宿主同栈位替换）；别按 URL 深度猜类型，
+      也别为它把整棵树改成「全部走详情」（专辑就丢了网格浏览）。
 14. **能给出真实页面地址的目录页必须写 `url`（2026-10，宿主「网站原页」消费 `Listing.url`）**：
     iOS 发现页页签右上角的 `globe` 按钮取该页签的 `Listing.url` 在应用内打开源站真页。
     只给 `category` 的目录页**没有**这颗按钮（`category` 是 `fetchList` 的内部查询串，
     宿主不拼、也不回退首页）——站点目录页本身是真实路由时（`/latest`、`/tags/`、
     `/rank/weekly`），把它写进 `url`，`fetchList` 按 URL 形态分派即可（`runtime listings`
     会照常逐条验证）。反面案例：`kind:'explore'` 条目的 `url` 是探索页标识
-    （`getExplore(context).url` 的分支键，如 video_site_a「gossip头条」`url:'news'`），**不是地址**，
+    （`getExplore(entry).url` 的分支键，如 video_site_a「gossip头条」`url:'news'`），**不是地址**，
     宿主任何地方都不拿它开网页（曾拼出 `/news` = 404）——别指望它兼任原页。
 15. **`url` 不是地址、或只有 `category` 时，用显式 `origin` 补原页地址（2026-10，Q13）**：
     `origin` 是**展示专用**的网站原页地址（只喂宿主那颗 `globe`，**不进抓取**——抓取仍走
@@ -238,8 +261,8 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
       ⚠ 这类日期档常常是端点的**必需参数**、缺参报的还是「网络异常」这类与真实原因无关的文案
       （详见 pitfalls.md），所以缺省值必须有、且格式校验前置（不符合格式就抛清晰错误）。
     - **`kind:'tags'` 叶子同样消费 `filters`**：标签索引页自己的页级筛选声明在
-      tags listing 上，组合串经 `TagContext.category` 回 `getTags`——与 `fetchList` 的
-      `context.category` 同口径。服务端排序也是普通筛选组（`TagContext.sort` 已退役）。
+      tags listing 上，组合串经 `entry.category` 回 `getTags`——与 `fetchList` 的
+      `entry.category` 同口径。服务端排序也是普通筛选组（旧的 `sort` 入参字段已退役）。
     - **两侧档位不同时走筛选组联动**：kvs_site_a `/albums/categories/` 站点自己渲染了排序条
       （Alphabetically / Top Rated / Most Albums），但视频侧没有该控件，且两侧「Top Rated / Most」
       的站点参数值不同（`avg_videos_rating` vs `avg_albums_rating`、`total_videos` vs `total_albums`）
@@ -254,7 +277,7 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
     索引/列表同前缀不同形的站，不要让 `fetchList` 靠十几个正则反推「进哪个分支」——
     在 `getListings()` 每个叶子写 `channel`（取值自定，建议复用 `classifyPath` 的 kind，
     如 `'video-list'` / `'album-list'` / `'category-index'`），`target: { action:'list' }`
-    同样带 `channel`；宿主透传进 `context.channel`，插件 `resolveChannel` 优先按它
+    同样带 `channel`；宿主透传进 `entry.channel`，插件 `resolveChannel` 优先按它
     `switch`、无才回退单点 URL 正则（旧宿主 / 裸 `--url`）。`url` 照写（抓取 + 原页），
     不因有了 channel 而省略；`runtime listings` 逐条打印 `[channel=…]` 并带 channel 验证。
 
@@ -278,3 +301,20 @@ listing 可带 `url`（页面通道）与 `children`（导航树）。
       但纯属埋雷）；缺省档交给 `fetchList` 自己兜（本插件 `if (!filter.order) order='new'`）。
       站点两处下发的档位名可能不同（video_site_h视频标签页 = 热度最高/最近上架/观看最多/收藏最多，
       典藏页 = 最近更新/热度最高/最多观看/最多收藏），插件内统一取一套，**别按页复制**。
+
+19. **App 型 SPA 的目录页从启动配置接口生成，别硬编码分类（community_site_a 案例，2026-10）**：
+    这类站（Vue/React SPA + 自研 App API）主页顶部导航**不是**列表接口返回的，而是
+    `GET /api/app/ping/config` 之类的启动配置一次下发：`homeCategory[]`（主页分类 id/name）、
+    `lldCategory[]`（暗网/暗黑入口）、`communityCategory[]`（社区大厅）、`shortCategory[]` 等。
+    三条口径：
+    - **分类名称/顺序原样透传**（含 emoji，如「🔥换妻原创」），别自造中文名、别按自己的
+      理解拆分站点里的复合分类（站点把「精品短剧」当一个分类时，插件不要拆成「精品」「短剧」）。
+      配置不可用时回落内置快照，快照只做兜底、不是事实来源。
+    - **排序档位 / 专题不在配置里**，挂在**每个分类自己的列表响应**上（`childInfos[{name,sort}]`、
+      `topicInfos[{id,name}]`）。`getListings()` 里用 `pageSize=1` 的列表请求**并发预取**并缓存
+      （15 个分类 `Promise.all` ≈ 1s，TTL 6h；单个失败只影响该分类、回落内置档位）。
+      档位**逐分类不同**（community_site_a 的 3/4/5/6 混用），别把一个分类的档位复制给全站。
+    - **强登录目录页要如实声明**：社区类列表接口无 token 时回 `code 1002 / msg 无token`，
+      `fetchList` 应抛「需要登录 + 怎么拿 token」的可操作错误，**不要**静默回退成空列表或
+      其它分类的内容（`runtime listings` 在校验时会标 ✗，这是站点真实鉴权、不是插件失败；
+      带 token 用 `--settings` 单独复验）。

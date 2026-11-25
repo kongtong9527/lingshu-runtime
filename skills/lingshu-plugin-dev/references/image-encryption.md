@@ -24,8 +24,8 @@ const IMAGE_ENCRYPTION = {
   algorithm: 'AES-128-CBC',
   padding: 'Pkcs7',
   encoding: 'Base64 ciphertext',
-  key: 'f5d965df75336270',
-  iv: '97b60394abc2fbe1'
+  key: '0123456789abcdef',
+  iv: 'fedcba9876543210'
 }
 ```
 
@@ -50,7 +50,7 @@ const IMAGE_ENCRYPTION = {
 
 不能仅凭算法名称猜测参数含义，必须按页面脚本的实际实现还原。若站点使用 CryptoJS `WordArray`，要注意它和 Node/Web Crypto 对 Key/IV 长度校验的差异。
 
-short_site_a 当前页面脚本使用 16 字符 IV `97b60394abc2fbe1`。历史 fixture 曾记录过 15 字符旧值，但不能继续沿用旧值；应以当前页面脚本中的参数为准。若其他站点确实使用不足 16 字节的 IV，CryptoJS 会将不足一个完整 IV 的 `WordArray` 按零字节补齐到 CBC 所需的 16 字节，宿主解密实现必须兼容这一行为；不能直接用严格要求 16 字节 IV 的实现而不做适配。
+short_site_a 当前页面脚本使用 16 字符 IV `fedcba9876543210`。历史 fixture 曾记录过 15 字符旧值，但不能继续沿用旧值；应以当前页面脚本中的参数为准。若其他站点确实使用不足 16 字节的 IV，CryptoJS 会将不足一个完整 IV 的 `WordArray` 按零字节补齐到 CBC 所需的 16 字节，宿主解密实现必须兼容这一行为；不能直接用严格要求 16 字节 IV 的实现而不做适配。
 
 ### `iv` 字段必填（含 ECB 模式）
 
@@ -62,7 +62,7 @@ const IMAGE_ENCRYPTION = {
   algorithm: 'AES-128-ECB',
   padding: 'NoPadding',
   encoding: 'Base64 ciphertext',
-  key: 'Jui7X#cdleN^3eZb',
+  key: 'demo_key_16bytes',
   iv: ''  // ECB 无需 IV，但字段不可缺失
 }
 ```
@@ -77,10 +77,72 @@ const IMAGE_ENCRYPTION = {
 | `AES-128-ECB` / `AES-192-ECB` / `AES-256-ECB` | ✅ 已支持 | 无 IV；NoPadding 时手动剥离 PKCS7 填充；`iv` 传空字符串（字段不可缺失） |
 | `AES-128-CFB` / `AES-192-CFB` / `AES-256-CFB` | ✅ 已支持 | 流模式，无填充；IV 不足 16 字节时以零字节补齐 |
 | `AES-128-OFB` / `AES-192-OFB` / `AES-256-OFB` | ✅ 已支持 | 流模式，无填充；IV 不足 16 字节时以零字节补齐 |
+| `XOR`（含 `prefixBytes`） | ✅ 已支持（2026-10） | 只把**前 N 字节**与 key 字节循环异或，其余原样；`prefixBytes` 缺省/0 = 全量；`iv` 传空串（字段不可缺失） |
+| AES-CBC/CFB/OFB + `ivPrefixBytes` | ✅ 已支持（2026-11） | IV 取自密文**前 N 字节**，其余才是密文（video_site_l `IV(16)+AES-CBC`）；`iv` 字段仍必填但被忽略 |
 
 > RSA / HMAC / MD5 / SHA 不属于宿主图片解密范畴：签名类运算由插件内 `$lib.CryptoJS` / `$lib.crypto` / `$lib.JSEncrypt` 完成；RSA 不适用于整图解密（仅能解小载荷）。
 
 若插件使用的算法宿主尚不支持，按 AGENTS.md「工具自迭代优化」原则同步更新宿主解密逻辑。
+
+### `XOR`：只打乱图片头的前缀异或（community_site_a 图床）
+
+有些站点的图床返回的 `.jpg` **不是明文图片**，而是「前 N 字节与固定 key 循环异或」的密文
+（整图其余字节原样）。判定特征：
+
+1. `Content-Type` 是 `application/octet-stream`，下载后 `file` 报 `data`、`xxd` 首字节不是
+   `ffd8ff` / `89504e47` 等图片魔法头；
+2. 前端加载图片时是 `fetch → arrayBuffer → 变换 → Blob → URL.createObjectURL`（不是直接把
+   原 URL 塞 `<img src>`）；去主包按 `image_decrypt_key` / `decryptImage` / `xor` 搜，
+   能定位到变换函数；
+3. 把前 N 字节按 key 异或后 `file` 认出真实格式（community_site_a：`00112233…` → `ffd8ffe1…` JPEG）。
+
+```javascript
+const IMAGE_ENCRYPTION = {
+  algorithm: 'XOR',
+  key: 'demo_key_12b',   // 站点 Va.image_decrypt_key；按 UTF-8 取字节
+  iv: '',                 // XOR 不需要 IV，但字段不可缺失
+  prefixBytes: 100        // 只异或前 100 字节；缺省/0 = 全量
+}
+```
+
+要点：
+
+- **前缀长度必须与站点实现逐字对齐**（community_site_a 的循环上界是常量 `100`，不是「整个文件」也不
+  是「key 长度」）；写错会得到「头还原了、后面糊了」的破图，且不报错。
+- 宿主拿到的是同一份字节流：解混淆后 `detectImageType` / 魔法头判断照常工作，无需另加格式分支。
+- 已经是明图的响应宿主会跳过变换（`looksLikeImage` 直通），所以同站混排明图不用特殊处理。
+- 这是**通用能力**（`XOR` + `prefixBytes`），不是 community_site_a 专用：遇到同样的「头混淆」站点
+  直接复用，不要再往宿主里加站点分支。
+
+### `ivPrefixBytes`：IV 前置到密文里（video_site_l图床）
+
+部分站点的图床把**随机 IV 直接拼在密文前面**：`文件 = IV(16 字节) + AES-CBC(图片)`。
+判定特征：
+
+1. 图片 URL 带 `.jpg.aes` 之类后缀，响应 `Content-Type: application/octet-stream`，`file`
+   报 `data`、无图片魔法头（`ffd8ff` / `89504e47`）；
+2. 前端取图是 `fetch → arrayBuffer → 前 16 字节作 IV、其余解密 → Blob`；
+3. 站点主包里能搜到固定 key 与「先切前 16 字节」的解密函数（video_site_l `bNX`：
+   key `demo_key_16bytes`，`bytes[0:16]` 作 IV）。
+
+```javascript
+const IMAGE_ENCRYPTION = {
+  algorithm: 'AES-128-CBC',
+  padding: 'Pkcs7',
+  key: 'demo_key_16bytes',
+  iv: '',              // 字段必填但被忽略（IV 来自密文前缀）
+  ivPrefixBytes: 16,   // 前 16 字节是 IV，其余字节才是 AES 密文
+}
+```
+
+要点：
+
+- **只对 AES-CBC/CFB/OFB 有意义**：ECB 无 IV，声明即报错；`ivPrefixBytes > 16` 也报错
+  （不足 16 零补齐，与其他 AES 分支同语义）。
+- `encoding` 要**省略**：密文是原始字节而不是 Base64 文本；写了 `encoding` 会被宿主
+  按「不认识的密文编码」拒掉（宿主只认 `base64 ciphertext`）。
+- 宿主三端（DevConsole `proxy.ts` / iOS `ImageDecryptor` / 类型 `ImageEncryption`）都已支持；
+  老宿主忽略该字段 → 图片保持密文（裂图但不崩），故插件交付时应在分析记录里注明依赖。
 
 ## 验证清单
 

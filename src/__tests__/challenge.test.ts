@@ -114,7 +114,7 @@ function writePlugin(): string {
 // name: challenge-probe
 // version: 0.0.1
 // ==EndPlugin==
-async function fetchList() {
+async function fetchList(entry) {
   const opts = { headers: {} }
   try {
     const first = await $lib.http.get('https://x.example/list', opts)

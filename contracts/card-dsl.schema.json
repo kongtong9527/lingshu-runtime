@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "灵枢卡片 DSL v1（Card DSL v1）",
-  "description": "列表项自定义卡片（ListItem.card）的唯一机器可读契约，对应。字段集三端一致（本 schema / runtime/src/types.ts / ios/Lingshu/Models/CardModels.swift），由 scripts/contract-gates 强制。结构不合法（version≠1 或 root 非已知节点）→ 宿主整卡回退；未知 type 节点 → 跳过该节点不炸整卡；字段值非法（如 aspect='abc'）→ 宿主按各字段声明的缺省回退并记 warning，不算结构非法。注意：本 schema 只锁**结构**（字段名与类型），不锁取值合法性——容差回退是刻意设计，语料见 conformance/。",
+  "description": "列表项自定义卡片（ListItem.card）的唯一机器可读契约，对应。字段集三端一致（本 schema / runtime/src/types.ts / ios/LingshuCore/Sources/LingshuCore/CardModels.swift），由 scripts/contract-gates 强制。结构不合法（version≠1 或 root 非已知节点）→ 宿主整卡回退；未知 type 节点 → 跳过该节点不炸整卡；字段值非法（如 aspect='abc'）→ 宿主按各字段声明的缺省回退并记 warning，不算结构非法。注意：本 schema 只锁**结构**（字段名与类型），不锁取值合法性——容差回退是刻意设计，语料见 conformance/。",
   "$ref": "#/$defs/CardDSL",
   "$defs": {
     "CardDSL": {
@@ -254,7 +254,7 @@
     },
     "ImageNode": {
       "type": "object",
-      "description": "图片：盒高由 aspect 按宽度反推（不写绝对 px）。aspect 缺省/非法一律回退 16:9；resizeMode 缺省 cover。",
+      "description": "图片：盒高由 aspect 按宽度反推（不写绝对 px）。aspect 缺省/非法一律回退 16:9；resizeMode 缺省 cover。aspect 值域含 'auto'：插件算不出真实宽高时显式让渡盒比，宿主先按 16:9 出盒、图片解码到达后按真实比修正盒高。",
       "properties": {
         "type": {
           "const": "image"
@@ -264,7 +264,7 @@
         },
         "aspect": {
           "type": "string",
-          "description": "16:9 / 4:3 / 3:4 / 2:3 / 1:1 / circle，或通用 W:H（整数或小数）。缺省/非法回退 16:9。"
+          "description": "16:9 / 4:3 / 3:4 / 2:3 / 1:1 / circle，或通用 W:H（整数或小数），或 'auto'。缺省/非法回退 16:9；'auto' = 插件让渡盒比（插件算不出真实宽高时显式声明）：宿主先按初始盒比 16:9 出盒，图片解码到达后按真实比修正盒高。"
         },
         "resizeMode": {
           "type": "string",
@@ -852,7 +852,7 @@
       "oneOf": [
         {
           "type": "object",
-          "description": "list：列表（category 组合查询串 / url 页面通道，二者至少其一）。channel 为列表通道标识，宿主原样透传进 PluginContext.channel。",
+          "description": "list：列表（category 组合查询串 / url 页面通道，二者至少其一）。channel 为列表通道标识，宿主原样透传进 PageEntry.channel。",
           "properties": {
             "action": {
               "const": "list"
@@ -979,6 +979,14 @@
         },
         "iv": {
           "type": "string"
+        },
+        "prefixBytes": {
+          "type": "integer",
+          "description": "algorithm = 'XOR' 专用：只对前 N 字节按 key 循环异或，0/缺省 = 全量（community_site_a 图床头混淆）"
+        },
+        "ivPrefixBytes": {
+          "type": "integer",
+          "description": "AES-CBC/CFB/OFB 专用：IV 取自密文前 N 字节，其余字节为 AES 密文（video_site_l IV(16)+AES-CBC）；0/缺省 = 用 iv 字段"
         }
       },
       "required": [

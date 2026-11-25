@@ -32,6 +32,16 @@
 
 `url` 与 `poster` 必须是完整的绝对 URL。**`target.play` 与 `url` 同时存在时，宿主优先懒解析**（url 可能是页面/入口地址而非媒体直链，直接给 `<video>` 会 `MEDIA_ERR_SRC_NOT_SUPPORTED`）。
 
+### 属性名 ≠ 媒体类型：`data-video` 可能升级成播放接口地址（2026-11）
+
+站点改版可能保持属性名不变、把值从 m3u8 换成**播放接口地址**（video_site_g：`data-video="/api/posts/<id>/playback#<index>"`，
+`#` 后是同帖视频序号）。判据：直接 GET 该地址 → 404/HTML/JSON（不是 `#EXTM3U`）即入口，不是媒体。
+
+- `video` 块只给 `poster` + `target.play`（接口地址），`fetchPlayUrl` 里 POST/GET 接口取真实流
+  （video_site_g：`POST /api/posts/<id>/playback`，JSON `{}` → `data.videos[{index,url}]`；请求时去掉 `#index`，用序号选档）；
+- **接口地址塞进 `video.url` 的症状**：iOS AVPlayer 报「在此服务器上找不到所请求的 URL」、DevConsole 仍能显示海报
+  （海报是独立图片，媒体请求 404）；列表/详情若仍保留旧 m3u8 直链，按 `.m3u8/.mp4` 形态继续走 `url` 直嵌即可。
+
 ## 何时设置 `referer`
 
 只在没有 `referer` 时视频请求会失败（CDN 校验 `Referer` 头）的场景下才设置。规则：
@@ -67,12 +77,13 @@ blocks.push({
 
 ## 播放页解析（fetchPlayUrl）
 
-影视站的剧集 URL 是播放页（含播放器配置），不是媒体 URL。插件产出 `episodes` block（`lines[].episodes[].url` = 播放页 URL）+ 实现 `fetchPlayUrl`，把播放页解析成最终视频流：
+影视站的剧集 URL 是播放页（含播放器配置），不是媒体 URL。插件产出 `episodes` block（`lines[].episodes[].url` = 播放页 URL）+ 实现 `fetchPlayUrl`，把播放页解析成最终视频流。`fetchPlayUrl` 与其余六个入口同形：首参 `entry`，**只读 `entry.url`**；`origin`/`from` 都要当可能没有。
 
 ```javascript
-async function fetchPlayUrl(playPageUrl) {
+async function fetchPlayUrl(entry) {
+  const url = String((entry && entry.url) || '')     // 页面入口：只认 entry.url
   // 1. 抓播放页，取播放器配置（macCMS：player_aaaa={...}）
-  const html = await get(playPageUrl)
+  const html = await get(url)
   const config = extractPlayerAAAA(html)   // {from:'NBY', encrypt:3, url:'<hex>'}
 
   // 2. 网盘线/不可解析来源：明确报错，不冒充能力
@@ -81,11 +92,15 @@ async function fetchPlayUrl(playPageUrl) {
   // 3. 自定义播放器链路（示例：artplayer 页 + 解析接口 + AES 解密，movie_site_c 案例见 _fixtures/movie_site_c/）
   const vkey = await fetchVkeyFromArtplayer(config.url)   // GET /static/player/artplayer/?url=<hex>
   const encrypted = await postResolveApi(vkey)            // 带 Origin/Referer/UA 的 POST
-  const url = aesDecrypt(encrypted)                       // 注意 key/iv 用 Utf8.parse 派生
+  const playUrl = aesDecrypt(encrypted)                   // 注意 key/iv 用 Utf8.parse 派生
 
-  return { url, platform: config.from, referer: undefined }
+  return { url: playUrl, platform: config.from, referer: undefined }
 }
 ```
+
+> `entry.origin` 可给出更多上下文（如剧集 `{kind:'episode'}` 或详情页 `video` 块 `{kind:'block'}`，
+> 私有出流参数在其 `metadata`），但它**可能缺省**（深链/直链/通知）：无 origin 时必须能仅凭
+> `entry.url` 走完上面这条链路，缺上下文只能降级、不许抛错。
 
 **插件侧规则**：
 - `fetchPlayUrl` 可多跳（播放页 → 播放器 JS → iframe 播放页 → 解析 API），复用 `$lib.http` + `$lib.CryptoJS` 复刻链路，产出对宿主透明的 `PlayUrlResult`（字段与 `video` block 对齐）。

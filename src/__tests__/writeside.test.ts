@@ -31,8 +31,8 @@ const WRITE_PLUGIN = `
 // name: fakewrite
 // version: 1.0.0
 // ==EndPlugin==
-async function fetchList() { return { items: [] } }
-async function fetchDetail(url) { return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
+async function fetchList(entry) { return { items: [] } }
+async function fetchDetail(entry) { const url = entry.url; return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
 async function getMe() { return { user: { id: '1', nickname: 'n' }, states: { 'k1': true } } }
 async function setUserState(params) { return { active: !!params.active } }
 async function echo(params) { return { got: params } }
@@ -71,8 +71,8 @@ describe('通用调用分派（me/invoke/logout）', () => {
 // name: n
 // version: 1.0.0
 // ==EndPlugin==
-      async function fetchList() { return { items: [] } }
-      async function fetchDetail(url) { return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
+      async function fetchList(entry) { return { items: [] } }
+      async function fetchDetail(entry) { const url = entry.url; return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
       module.exports = { id: 'nowrite', name: 'n', version: '1.0.0', fetchList, fetchDetail }
     `)
     await expect(executeRun(file, 'me', undefined, {})).rejects.toThrow(/不支持 getMe/)

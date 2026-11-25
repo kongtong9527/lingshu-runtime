@@ -30,6 +30,8 @@ frx-director 的浏览器能力通过 `agent_call_tool({name, args})`（**direct
 下文工具名（`page_navigate` / `net_list` / `net_get` / `page_eval` / `code_search` / `signer_trace` …）均为 frx-director 浏览器引擎工具示例，全量以实时 `frx-director_agent_tools()` 为准（有无改名、参数叫什么都以它为准）。直驱时用 `agent_call_tool({name, args})` 调用；委派时把工具名写进 task/guidance 交给 worker。
 
 > 开跑前先按 SKILL.md「阶段 0」做浏览器前置检查（`frx_status` → 桥断则 bash 诊断 + 手动拉起 → 速死则查 pitfalls；委派前另需 `hasKey=true`）。`fs_*` 默认落在会话工作目录（以 README“逆向产物在哪里”实时节为准）：保持默认工作目录、导出后再拷到仓库 `lingshu-plugins/_fixtures/` 下，不要直接把工作目录指到仓库根。`agent_start` 是否支持改工作目录、参数确切叫什么，以实时 `agent_tools` 为准。
+>
+> **会话没有工作目录时**（`fs_write` / `page_eval.saveTo` 报「尚未设置工作目录」）：可在页面内 `fetch(url,{credentials:"include"})` 取响应体，用 `Blob` + `<a download>` 下载到浏览器下载目录，再用 shell 移入 `_fixtures/`——页面 CSP 的 `connect-src 'self'` 只挡跨源 fetch，不挡 blob 下载；适合整页 HTML 这类不值得经模型上下文搬运的大文件。
 
 ## 工具映射速查（js-reverse → frx-director，快照：参数名以实时 `agent_tools` 为准）
 
@@ -49,6 +51,7 @@ frx-director 的浏览器能力通过 `agent_call_tool({name, args})`（**direct
 - **director 直驱**：`agent_call_tool({name:"page_navigate", args:{url}})` 打开目标页（列表页优先）。
 - **网络捕获是“先 start 再触发、非回溯”的**：页面若在捕获前已加载完，历史请求不会被记录。所以分析前先 `agent_call_tool({name:"net_capture", args:{action:"start", captureBody:true}})`，再 `agent_call_tool({name:"page_navigate", args:{url}})` 重新导航，确保要分析的请求都在窗口内。`net_capture` start 会**同时抓到 XHR/fetch/beacon/WS 请求的 JS 发起调用栈**（`initiatorStack`）——定位“谁生成了签名参数”的金矿，栈只在请求发起那一刻抓得到，务必先 start 再触发。
 - 需要重置登录态/缓存时用 `cookies` 工具清（动作与参数以实时 `agent_tools` 为准，如 `cookies({action:"remove", all:true})`）或重置环境；普通分析不必。
+- **慢站别把「没立刻返回」当失败**：`page_navigate` 的 ok 只代表导航已发起，不代表文档加载完；高负载站（manga_site_l 实测首页/作者索引 15–25s）先 `page_info` 看 `title`/`scripts`，隔 10–20s 再轮询，确认 DOM 有内容再跑选择器。`page_eval` 的 fetch 超时（30s）也只说明**这一跳慢**，改用 `page_navigate` + 轮询或分多次请求；HTML 搜索页连续 504/超时时先试 WP REST（见 pitfalls #89），别据此砍掉搜索能力。
 
 ## 0b. 备用：frx 不可用时用 chrome-devtools 顶上（L1，2026-09 video_site_d 实证）
 
@@ -126,6 +129,26 @@ agent_call_tool({name:"net_list", args:{method:"GET"}})        # 或 { method:"P
 
 把详情响应也存为 `_fixtures/<plugin-id>/detail.json`（或 `.html`），供 `lingshu run <id> detail <url> --fixture ...` 离线验证。
 
+### 详情页画廊判定（必做）
+
+分析详情页时**固定追问一句：这个页面自带画廊/预览图网格吗？**（作品页缩略图、截图墙、剧照集、photomosaic）。很多站的详情页把整组图的前 N 张直接铺在正文里，不做就是白丢一块内容。
+
+- **怎么判**：详情 DOM 里有没有一组**同质图片节点**（`a.item img`、`.gallery-tile`、`.screenshots img`…）且不是「正文配图」或「单张封面」。用 `page_eval` 数一下节点个数、抽首/中/末张的 `src`/`href` 确认同源（`manga_site_k` 叶子页 `#content .gallery a.c-tile[href]` 一次给全整期页缩略图）。
+- **取哪份 URL**：有阅读页通道（漫画/图集，页图走 `fetchReadingPage`）→ 预览可用站点自己的缩略图（契约允许，原图仍只经 `pages` 出）；**没有**阅读页通道 → 必须给原图链（`a[href]`/`data-original`），给缩略图 = 全屏预览还是糊的（不报错）。
+- **数量**：本仓产品口径是**详情画廊给全量、不截断**（2026-11 起，manga_site_b/manga_site_l/manga_site_j/manga_site_k 统一）：站点预览网格本来有多少收多少；网格只内联前 N 张时，用站点同源通道补全（manga_site_b 取首章 `images[]`、manga_site_l 走 WP REST 正文图片、manga_site_j 按总页数拼同源媒体通道），接口失败才回退网格。体积参考：manga_site_b 744 张 ≈ 71KB、manga_site_l 122 张 ≈ 30KB JSON；宿主渲染成本需实际观察。**例外：图表类站点「首章」可能是 1000+ 页的整章**（接口每页 40 张 → 30+ 个请求），整章拉进 `fetchDetail` 会让详情等 5s、拖顿整个插件；这种大块必须走 `delayed` 段 + `gallery.pagination`（游标式）分批，每次只取一页；阅读器同理按 `entry.page` 分批。判定与实测见 pitfalls.md「详情首章页数极大时…」「阅读器一次并发拉完整章…」。
+- **位置**：统一放在章节/阅读入口块**上方**（2026-11 起，manga_site_b 与全部漫画插件同款顺序）：先给一眼能扫的预览，再给入口。
+- **别误判**：专辑/系列页的网格是**子内容卡**（封面 + 标题 + 跳转），已进 `recommendations`，不要再出 `gallery` 重复一遍（manga_site_k 案例）；纯正文里的插图也不属于这一块。
+- **App API 型源 / 无预览网格的漫画站**：详情端点没有预览字段、或字段恒空（manga_site_b `/album` 的 `images[]` 采样 9 本全为 0）时，
+  网页版详情页的画廊通常只是**首章图片的抽样**——首章图片清单在章节/阅读端点里
+  （manga_site_b `/chapter?id=<首章>` 的 `images[]`，网页预览的三张全在其中）。落法：`fetchDetail` 多请求一次
+  首章（`series[0].id` 或第 1 话，见下条）、取**整章全量**产出 `gallery`；图片拼接与阅读页 `pages` 共用同一助手
+  （含切片/解扰标记），请求失败静默跳过、不影响详情主内容。
+  同一落法适用于**详情页完全没有预览网格的漫画站**（2026-11：manga_site_e/manga_site_f/manga_site_i/manga_site_a/uaa/movie_site_a）：
+  从章节列表取第 1 话（列表常最新在前，按话号最小/末条取，见 pitfalls #102），跑一次阅读页/章节接口解析出整章图片；
+  无阅读通道（ccc）只给章节接口自带的公开样张（`image1/image2`），付费图需登录购买，插件不绕过。
+
+把判定结论写进 `_fixtures/<plugin-id>/analysis.md`（选择器 + 取哪份 URL + 全量补全方式），下次回归能直接复用。
+
 ## 4. 进阶：签名 / 加密参数（当接口请求带动态签名时）
 
 部分站点（bilibili wbi 签名、抖音 X-Bogus/a_bogid、各种 `_sign`/`token`/`nonce` 查询参数）的接口请求依赖前端实时计算的签名。发现接口请求的 URL 或 header 里有看起来随机的参数时，**建议委派 worker** 跑这一节（费时多轮，省 director token）：
@@ -196,6 +219,12 @@ Jaccard ≥ 0.8 归同池。fleet_site_a 案例最终得 14 池 / 72 域名。
 实测落在**默认池**、与后者内容**零重叠**。反之多个 TLD 变体（`xchina.cloud/.cool/.day/…`）
 往往是**同站抗封锁镜像**（内容完全相同，做一个即可）。**结论一律以指纹实测为准，别按域名猜。**
 
+> **反向的坑：品牌名相同、后缀不同，可能是两个毫不相干的站。** `example.com`（301 → `comics.example.com`，
+> Ractive SSR、`a.c-tile`、作者专辑树）与 `example.com`（Next.js App Router、`a.grid-card`、`/g/<id>`）
+> 是两套实现、两套内容，只共享品牌名。**30 秒判据**：`curl -I` 看响应头
+> （`vary: rsc,next-router-state-tree` + `/_next/` = Next.js；自研 `bundle-*.css?v=` + `x-r-cache` = 另一套栈），
+> 再比首页卡片 class 与详情 URL 形态；任一项不同就按新站独立开发。**「同名」不能省掉 §1 的实测。**
+
 **⑤ 框架识别（影响「能不能直接 Node 复刻」的判断）**：Angular + Ionic 的特征是
 `data-beasties-container` / `<app-root>` / `--ion-color-*`（主题变量）/ `__zone_symbol__*` /
 元素上的 `_ngcontent-*` 属性；Vue 是 `data-v-*` / `__vue__`。二者都可能是 webpack 产物，
@@ -208,7 +237,7 @@ Jaccard ≥ 0.8 归同池。fleet_site_a 案例最终得 14 池 / 72 域名。
 
 **⑦ 落地：站群插件的组织方式（`fleet_site_b.plugin.js` 实证，14 站 / 126 目录页全绿）**：
 
-- **站点身份走「双通道解析」**：`fetchList` 的站点取 `context.category` 里的 `app=`（宿主在目录页
+- **站点身份走「双通道解析」**：`fetchList` 的站点取 `entry.category` 里的 `app=`（宿主在目录页
   筛选时会带上）→ 回退页面 URL 的 host → 回退默认站。这样**无筛选时靠 url（页面通道）、
   有筛选时靠 category**，两条路都能定位到同一个站；`category` 串形如
   `app=<域名>&type=<频道>`，用户筛选后宿主追加同名 `type`，靠 「同名后者覆盖」自然生效。
@@ -222,7 +251,7 @@ Jaccard ≥ 0.8 归同池。fleet_site_a 案例最终得 14 池 / 72 域名。
 - **同池镜像只取一个域名**：池内多域名内容完全相同（§5），做多个零增量；
   成员列表写进代码注释留档即可。
 - **多站探索页**：每站一个 `kind:'explore'` 叶子，`url` 用自定义标识（如 `site:<key>`）、
-  `origin` 写该站首页真址；`getExplore(context)` 按标识切站返回该站首页板块。
+  `origin` 写该站首页真址；`getExplore(entry)` 按标识切站返回该站首页板块。
   （`url` 是探索页标识不是地址，见 listings.md 规则 14/15。）
 - **验证口径**：`runtime listings <id>` 必须逐叶子全绿（本例 126/126 目录页、126/126 原页地址），
   再加一轮**跨站端到端**——对每个站各取一条视频跑 `detail` + `play` 并**实测拉流**

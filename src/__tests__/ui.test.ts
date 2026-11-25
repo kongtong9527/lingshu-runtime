@@ -114,8 +114,8 @@ async function login(inputs) {
   if (!code) throw new Error('验证码为空')
   return { uid: 'u1', message: 'code=' + code }
 }
-async function fetchList() { return { items: [] } }
-async function fetchDetail(url) { return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
+async function fetchList(entry) { return { items: [] } }
+async function fetchDetail(entry) { const url = entry.url; return { title: url, sourceName: 's', sourceUrl: url, blocks: [] } }
 module.exports = { id: 'captcha', name: 'captcha', version: '1.0.0', fetchList, fetchDetail, getAccountSchema, login }
 `
 

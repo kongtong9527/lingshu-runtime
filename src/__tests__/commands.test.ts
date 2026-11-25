@@ -104,8 +104,8 @@ describe('resolvePluginDir', () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -131,8 +131,8 @@ describe('executeRun 错误路径', () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -154,8 +154,8 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -177,9 +177,9 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
-  async search(q) { return { items: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async search(entry) { return { items: [] } },
 }
 `,
     )
@@ -201,8 +201,8 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -233,8 +233,8 @@ module.exports = {
   id: 'site',
   name: '站点插件',
   version: '1.2.0',
-  async fetchList(ctx) {
-    var res = $lib.http.get('https://example.com/list?page=' + (ctx && ctx.page || 1))
+  async fetchList(entry) {
+    var res = $lib.http.get('https://example.com/list?page=' + (entry && entry.page || 1))
     var resp = await res
     var $ = $lib.cheerio.load(resp.body)
     var items = []
@@ -248,7 +248,8 @@ module.exports = {
     })
     return { items }
   },
-  async fetchDetail(url) {
+  async fetchDetail(entry) {
+    const url = entry.url
     return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] }
   },
 }
@@ -294,14 +295,14 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() {
+  async fetchList(entry) {
     var page = await $lib.http.get('https://example.com/room/1')
     var api = await $lib.http.get('https://example.com/room/1', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
     var $ = $lib.cheerio.load(page.body)
     var parsed = JSON.parse(api.body)
     return { items: [{ id: 'x', title: $('.genre').text(), url: 'https://example.com/' + parsed.next }] }
   },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -339,8 +340,8 @@ module.exports = {
 // version: 0.1.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList(ctx) { return { items: [{ id: 'p' + ctx.page, title: 'T', url: 'u' }] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [{ id: 'p' + entry.page, title: 'T', url: 'u' }] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -365,8 +366,8 @@ describe('executeRun detail/search 成功路径', () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 'TT', sourceName: 'S', sourceUrl: url, blocks: [{ type: 'text', content: 'body' }] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 'TT', sourceName: 'S', sourceUrl: url, blocks: [{ type: 'text', content: 'body' }] } },
 }
 `,
     )
@@ -379,7 +380,7 @@ module.exports = {
     expect(result.blocks[0].content).toBe('body')
   })
 
-  it('search 传入 target 和分页上下文且插件实现了 search', async () => {
+  it('search 词进 entry.query、页码进 entry.page（单参对象）', async () => {
     const dir = trackDir(
       path.join(TMP, `lingshu-se-${process.pid}-${Date.now()}`),
     )
@@ -392,9 +393,9 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
-  async search(q, context) { return { items: [{ id: 'q', title: q + '-' + context.page, url: 'u' }] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async search(entry) { return { items: [{ id: 'q', title: entry.query + '-' + entry.page, url: 'u' }] } },
 }
 `,
     )
@@ -417,9 +418,9 @@ describe('executeRun explore 成功/失败路径', () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
-  async getExplore() {
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async getExplore(entry) {
     return [
       { title: '热门', items: [{ id: '1', title: '作品A', url: 'https://x/a' }], viewMore: { action: 'list', category: 'sort=hot' } },
       { title: '最新', items: [{ id: '2', title: '作品B', url: 'https://x/b' }] },
@@ -450,15 +451,15 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
     await expect(executeRun(f, 'explore', undefined, {})).rejects.toThrow(/不支持 getExplore/)
   })
 
-  it('explore 带 --url 时透传为 getExplore(context.url)（探索页条目，listings-first）', async () => {
+  it('explore 带 --url 时透传为 getExplore(entry.url)（探索页条目，listings-first）', async () => {
     const dir = trackDir(path.join(TMP, `lingshu-exu-${process.pid}-${Date.now()}`))
     const f = writeFile(
       dir,
@@ -469,10 +470,10 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
-  async getExplore(context) {
-    return [{ title: context && context.url ? '分区:' + context.url : '默认页', items: [] }]
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async getExplore(entry) {
+    return [{ title: entry && entry.url ? '分区:' + entry.url : '默认页', items: [] }]
   },
 }
 `,
@@ -483,6 +484,65 @@ module.exports = {
     // 无 url：等价零参默认探索页（旧插件兼容）
     const noUrl = (await executeRun(f, 'explore', undefined, {})) as Array<{ title: string }>
     expect(noUrl[0].title).toBe('默认页')
+  })
+
+  it('explore 支持 ExploreResult 信封（sections + pagination 原样透传）', async () => {
+    const dir = trackDir(path.join(TMP, `lingshu-exr-${process.pid}-${Date.now()}`))
+    const f = writeFile(
+      dir,
+      'exr.plugin.js',
+      `// ==Plugin==
+// id: exr
+// name: exr
+// version: 1.0.0
+// ==EndPlugin==
+module.exports = {
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { return { title: 't', sourceName: 's', sourceUrl: entry.url, blocks: [] } },
+  async getExplore(entry) {
+    const page = Number(entry && entry.page) || 1
+    return {
+      sections: [{ title: page > 1 ? '最新上架 · 第' + page + ' 页' : '最新上架', items: [{ id: 'p' + page, title: 'A', url: 'https://x/a' }] }],
+      pagination: { strategy: 'page', hasMore: page < 3, page, pageSize: 20 },
+    }
+  },
+}
+`,
+    )
+    // 首载不塞 page ⇒ 插件拿不到页号（旧插件的 legacy 裸数组路径不受影响）
+    const p1 = (await executeRun(f, 'explore', undefined, {})) as any
+    expect(p1.sections).toHaveLength(1)
+    expect(p1.pagination).toMatchObject({ strategy: 'page', hasMore: true, page: 1 })
+    // 翻页：page 透传，且信封字段一个不丢
+    const p2 = (await executeRun(f, 'explore', undefined, { page: '2' })) as any
+    expect(p2.pagination).toMatchObject({ strategy: 'page', hasMore: true, page: 2 })
+    expect(p2.sections[0].title).toBe('最新上架 · 第2 页')
+    // 末页：hasMore 熄灭原样交给宿主（宿主据此停手，不再发第 4 页）
+    const p3 = (await executeRun(f, 'explore', undefined, { page: '3' })) as any
+    expect(p3.pagination.hasMore).toBe(false)
+  })
+
+  it('explore 的 page/cursor 只在显式给出时才进 entry（缺省 {} 的 legacy 口径不变）', async () => {
+    const dir = trackDir(path.join(TMP, `lingshu-exp-${process.pid}-${Date.now()}`))
+    const f = writeFile(
+      dir,
+      'exp.plugin.js',
+      `// ==Plugin==
+// id: exp
+// name: exp
+// version: 1.0.0
+// ==EndPlugin==
+module.exports = {
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { return { title: 't', sourceName: 's', sourceUrl: entry.url, blocks: [] } },
+  async getExplore(entry) { return [{ title: JSON.stringify(entry), items: [] }] },
+}
+`,
+    )
+    const empty = (await executeRun(f, 'explore', undefined, {})) as any
+    expect(JSON.parse(empty[0].title)).toEqual({})
+    const paged = (await executeRun(f, 'explore', undefined, { url: 'anime', page: '3', cursor: 'c9' })) as any
+    expect(JSON.parse(paged[0].title)).toEqual({ url: 'anime', page: 3, cursor: 'c9' })
   })
 })
 
@@ -498,8 +558,8 @@ describe('executeRun listings 成功/失败路径', () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async getListings() {
     return [
       { name: '最新A漫', category: 'c=0&o=mr' },
@@ -529,8 +589,8 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -550,9 +610,9 @@ describe('executeRun play 成功/失败路径（播放页解析）', () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
-  async fetchPlayUrl(url) { return { url: 'https://cdn.example.com/v.m3u8', platform: 'demo', referer: url } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchPlayUrl(entry) { const url = entry.url; return { url: 'https://cdn.example.com/v.m3u8', platform: 'demo', referer: url } },
 }
 `,
     )
@@ -575,9 +635,9 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
-  async fetchPlayUrl(url) { return { url: 'https://cdn.example.com/v.m3u8' } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchPlayUrl(entry) { const url = entry.url; return { url: 'https://cdn.example.com/v.m3u8' } },
 }
 `,
     )
@@ -595,8 +655,8 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [] } },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `,
     )
@@ -618,11 +678,11 @@ describe('listingsCommand 逐条 fetchList 验证', () => {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList(ctx) {
-    const category = (ctx && ctx.category) || ''
+  async fetchList(entry) {
+    const category = (entry && entry.category) || ''
     return { items: category ? [{ id: 'c', title: '目录条目 ' + category, url: 'https://x/' + category }] : [] }
   },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async getListings() {
     return [
       { name: 'A', category: 'o=mr' },
@@ -661,11 +721,11 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList(ctx) {
-    const category = (ctx && ctx.category) || ''
+  async fetchList(entry) {
+    const category = (entry && entry.category) || ''
     return { items: category ? [{ id: 'c', title: '条目 ' + category, url: 'https://x/' + category }] : [] }
   },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async getListings() {
     return [
       {
@@ -714,14 +774,14 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList(ctx) {
-    const category = (ctx && ctx.category) || ''
+  async fetchList(entry) {
+    const category = (entry && entry.category) || ''
     // 无 category：目录页本身失败；带筛选键：抛错（模拟站点反爬拦截）
     if (!category) throw new Error('目录页不可达')
     if (category.indexOf('genre=') >= 0) throw new Error('筛选路由被反爬拦截')
     return { items: [{ id: '1', title: 'ok', url: 'https://x/1' }] }
   },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async getListings() {
     return [
       // 带 category：目录页 fetchList 成功（td=1），筛选验证失败（genre 抛错）
@@ -773,9 +833,9 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() { return { items: [{ id: '1', title: 'ok', url: 'https://x/1' }] } },
-  async getExplore() { return [{ title: '分区' }] },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return { items: [{ id: '1', title: 'ok', url: 'https://x/1' }] } },
+  async getExplore(entry) { return [{ title: '分区' }] },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
   async getListings() {
     return [
       // url 语义被探索页标识占用 → 真页只能用 origin 给

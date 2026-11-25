@@ -46,6 +46,19 @@ export function linkedItemsFor(group: CategoryGroup, parentValue: string): impor
   return Array.isArray(hit) ? (hit as import('./types.js').CategoryNode[]) : null
 }
 
+/**
+ * 子组在给定父值下是否可见（visibleWhen 单层求值，与三端 FilterState.isVisible 同口径）：
+ * 无边恒显；无 visibleWhen 恒显；有值时父值命中 equals 才显（父空值只命中 equals 里的 ''）。
+ * 供 listings 组合探针跳过「用户组合不出来」的分支（隐藏组不编码）。
+ */
+export function isVisibleForParent(group: CategoryGroup, parentValue: string): boolean {
+  if (!parentKeyOf(group)) return true
+  const cond = group.visibleWhen
+  if (!cond || cond.equals === undefined || cond.equals === null) return true
+  const wanted = Array.isArray(cond.equals) ? cond.equals.map(String) : [String(cond.equals)]
+  return wanted.includes(String(parentValue ?? ''))
+}
+
 export function validateListingFilters(filters: CategoryGroup[] | undefined | null): LinkageValidation {
   const errors: string[] = []
   const warnings: string[] = []

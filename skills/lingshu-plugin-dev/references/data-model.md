@@ -6,8 +6,10 @@
 
 - [ListItem — 列表项](#listitem--列表项)
 - [列表标签与封面角标（ListItem 老卡扩展，非卡片 DSL）](#列表标签与封面角标listitem-老卡扩展非卡片-dsl)
+- [页面入口 PageEntry（全入口）](#页面入口-pageentry全入口)
 - [ArticleDetail — 文章详情](#articledetail--文章详情)
 - [ContentBlock — 内容块](#contentblock--内容块)
+- 详情延迟段（delayed + fetchDetailSegments）
 - [PageJumpTarget — 结构化跳转目标](#pagejumptarget--结构化跳转目标)
 - [ReadingPage — 阅读页（漫画/图片集）](#readingpage--阅读页漫画图片集)
 - PlayUrlResult — 播放解析结果（fetchPlayUrl）
@@ -20,10 +22,10 @@
 - 懒播放解析（泛化）
 - [ExploreFeed — 发现页（多分区聚合 feed）](#explorefeed--发现页多分区聚合-feed)
 - [TagIndex — 标签索引页（首字分组云 / 分页云）](#tagindex--标签索引页首字分组云--分页云)
-- [PluginContext — fetchList 上下文](#plugincontext--fetchlist-上下文)
 - 列表通道标识（替代 URL 正则分流）
 - [ListResult — 列表结果（fetchList / search 的返回信封）](#listresult--列表结果fetchlist--search-的返回信封)
 - [PaginationMeta — 分页元数据（判别联合）](#paginationmeta--分页元数据判别联合)
+- 账号登录（AccountSchema / getAccountCaptcha）
 - [插件元数据头](#插件元数据头)
 
 ## ListItem — 列表项
@@ -36,9 +38,9 @@ interface ListItem {
   coverUrl?: string           // 封面图 URL
   coverWidth?: number         // 封面原始宽（像素）。能拿到就提供：瀑布流首帧按真实比例排版，无需等图加载完 reflow
   coverHeight?: number        // 封面原始高（像素）。同上
-  url: string                 // 详情页 URL（传给 fetchDetail）
+  url: string                 // 详情页 URL（宿主以 { url, origin, from } 调用 fetchDetail）
   publishTime?: number        // 发布时间戳（毫秒）
-  metadata?: Record<string, any>  // 自定义扩展（播放数、作者、图片传输参数等）
+  metadata?: Record<string, any>  // 插件私有扩展（播放数、作者、图片传输参数等）；随 origin 回传页面方法，见「页面入口 PageEntry」
   target?: PageJumpTarget     // 点击行为。缺省 = 进详情页；合集/专题类条目带
                               // { action:'list', url } → 宿主以该 URL 再调 fetchList（递归列表，
                               // 支持任意深度嵌套导航/合集）
@@ -50,6 +52,28 @@ interface ListItem {
                               // 每项自带现算 DSL JSON。全文见 `card-dsl.md`
 }
 ```
+
+### 首页模板富展示字段（可选 `metadata` 约定）
+
+首页的「排行榜 / 焦点推荐 / 海报拼贴 / 人物 / 列表预览」模板会额外读取以下
+`metadata` 键。**全部可选**：缺键时宿主隐藏对应视觉行或回退（不影响列表页/详情页），
+插件应按实际能拿到的数据填写，不要编造。
+
+| 键 | 类型 | 用途 | 宿主回退 |
+| --- | --- | --- | --- |
+| `backdropUrl` | string | 横版背景图（焦点推荐/内容封面/超大列表头图） | `coverUrl` |
+| `rating` | number 0–10 | 焦点推荐星级（一位小数） | 隐藏 |
+| `ratings` | `{ imdb?: number, rt?: number, popcorn?: number }` | 排行榜三评分；`rt`/`popcorn` 用 0–100 | 隐藏缺失项 |
+| `year` | number \| string | 年份 | `publishTime` |
+| `genres` | string[] | 类型/题材行（宿主最多取前 4 个） | `tags` 名称 |
+| `tagline` | string | 焦点推荐标语（1–2 行） | `summary` |
+| `role` | string | 人物角色（热门人物卡副行） | 首个 `tags` 名称 |
+
+- `backdropUrl` 与 `coverUrl` 共用同一套 `metadata.imageEncryption` / `imageTransport` 参数；
+  两者编码不同时请拆成两个列表/数据源，宿主当前不做逐图参数。
+- `ratings` 是展示字段，不进 `ListItem` 契约；`rating` 与 `ratings.imdb` 可同时给，
+  排行榜优先显示 `ratings`，焦点推荐优先显示 `rating`。
+- 这些键只影响首页模板；同一条目在瀑布流/列表页仍按 `coverUrl`/`tags`/`summary` 渲染。
 
 ## 列表标签与封面角标（ListItem 老卡扩展，非卡片 DSL）
 
@@ -138,6 +162,109 @@ interface CoverBadges {
   或**张数**（写真集 `222张写真`）时，语义与「视频条数」不同，按实际情况决定图标或干脆不下角标。
 - 老插件无两字段零改动（可选字段，缺键宿主按缺省渲染）。
 
+## 页面入口 PageEntry（全入口）
+
+**七个入口都只收一个 `PageEntry` 对象**——页面侧 `fetchDetail` / `fetchReadingPage` / `fetchPlayUrl`，列表侧 `fetchList` / `search` / `getExplore` / `getTags`，首参同名 `entry`。宿主把「用户点中的那份数据」「从哪一页点过来」以及列表侧的查询条件都装进同一个对象；旧的列表侧三套入参类型**已删除、无别名**。`getCategories` / `getListings` 无入参可搬，仍零参。
+
+> **宿主恒传对象**：列表侧即使一个参数都没有也传 `{}`（`fetchList({})`、`getExplore({})`、`getTags({})`、`search({ query, page: 1 })`）。`undefined` / 裸字符串只可能来自旧宿主（`minRuntimeVersion` 已挡住），插件仍按 `entry && entry.x` 防御。
+
+```typescript
+interface PageEntry {
+  url?: string        // 页面地址 / 页面通道：detail/reading/play 恒有（宿主缺参直接报错）；
+                      // 列表侧可缺省 = 站点默认页（如 fetchList({ page: 1 })）
+  query?: string      // 搜索词（仅 search；词在这里，不再是第一个位置参数）
+  category?: string   // 组合查询串（编码）；kind:'tags' 索引页的筛选合并串
+  channel?: string    // 列表通道标识（Listing.channel / PageJumpTarget.list.channel 透传）
+  page?: number       // 页码（从 1 开始；通道页必须消费它，不能只从 URL 反解析页码）
+  cursor?: string     // 游标分页令牌（宿主取上一页 pagination.nextCursor 回传，仅 cursor 策略）
+  origin?: ClickOrigin   // 宿主持有的「被点对象」原样回传（只带一跳，不嵌套）
+  from?: PageSource      // 来源页摘要（位置，不是数据）
+}
+type ClickOrigin =
+  | { kind: 'list-item'; value: ListItem }      // 列表条目
+  | { kind: 'episode';   value: EpisodeItem }   // 线路里的剧集
+  | { kind: 'chapter';   value: ChapterItem }   // 章节
+  | { kind: 'block';     value: ContentBlock }  // 带 target 的块（video/link/recommendations.viewMore）
+  | { kind: 'row';       value: JumpItem }      // tags / tagGroups / recommendations 的行
+interface PageSource {
+  kind: 'list' | 'detail' | 'reading' | 'play' | 'search' | 'tags' | 'explore' | 'external'
+  url?: string           // 来源页**自身**地址（不是被点对象的地址）
+  title?: string         // 来源页标题（宿主已知的展示名，可能缺省）
+  coverUrl?: string      // 来源页封面：播放页首帧海报的真实兜底（episodes 块 poster ?? 详情页封面）
+  metadata?: Record<string, unknown>  // 来源页的插件私有数据（如封面参数）；宿主只搬运不解析
+}
+```
+
+`JumpItem` 是 `tags` / `tagGroups` / `recommendations` 行的通用形态：`{ name?, title?, url, coverUrl?, target?, metadata? }`。
+
+**七个入口一览**
+
+| 入口 | 首参 | 主要读 |
+|---|---|---|
+| `fetchList` | `entry` | `url`（页面通道）/ `category` / `channel` / `page` / `cursor` |
+| `search` | `entry` | `query`（搜索词）/ `category` / `page` / `cursor` |
+| `getExplore` | `entry` | `url`（探索页标识，对应 `Listing.kind==='explore'` 条目的 `url`） |
+| `getTags` | `entry` | `page` / `category`（索引页自己的筛选合并串） |
+| `fetchDetail` | `entry` | `url` + 可选 `origin` / `from` |
+| `fetchReadingPage` | `entry` | `url` + 可选 `origin` / `from` |
+| `fetchPlayUrl` | `entry` | `url` + 可选 `origin` / `from`（出流参数在 `origin.value.metadata`） |
+| `getCategories` / `getListings` | 零参 | — |
+
+**三种典型 entry**（全部字段可缺；缺了就走对应降级路径）：
+
+```javascript
+// ① 列表：站点默认页 / 第 2 页；带页面通道时宿主把真实地址放进 url
+entry = { page: 2 }
+entry = { url: 'https://site.com/latest', channel: 'video-list', page: 1 }
+// ② 搜索：词在 query，分页照旧（不再是 (query, context) 两个参数）
+entry = { query: '关键字', page: 1 }
+// ③ 详情：从列表点进来带被点对象与来源页；深链/外链/通知只有 url
+entry = {
+  url: 'https://site.com/post/1',
+  origin: { kind: 'list-item', value: { /* ListItem */ } },
+  from: { kind: 'list', url: 'https://site.com/latest', title: '最新', coverUrl: '…' },
+}
+entry = { url: 'https://site.com/post/1' }
+```
+
+**落地模板**（七个入口统一第一行；CLI `lingshu run` 默认只传最小 entry，天然就是降级路径）：
+
+```javascript
+async function fetchList(entry) {
+  const page = Math.max(Number(entry && entry.page) || 1, 1)   // 列表侧连 url 都可缺
+  // const channel = String((entry && entry.channel) || '')
+  // ...
+}
+async function search(entry) {
+  const query = String((entry && entry.query) || '')           // 搜索词在 entry.query
+  const page = Math.max(Number(entry && entry.page) || 1, 1)
+  // ...
+}
+async function fetchDetail(entry) {
+  const url = String((entry && entry.url) || '')               // 页面侧 url 恒有
+  const origin = entry && entry.origin   // 需要上下文时再读，必当「可能没有」
+  // ...
+}
+```
+
+**红线**
+
+- **读 `entry.url`，别写死 url 字符串**：页面侧 `url` 恒有、仅凭它也必须能工作；写死站点地址或用落盘缓存回查的老写法绕开了宿主传参。
+- **其余字段都可缺，缺失只能降级**：`origin` 在深链/外链/通知/观看历史恢复时没有；列表侧 `url`/`category`/`channel`/`page`/`query` 也都可能没有。一律当「可能没有」处理，**缺失只能降级、不许抛错**（宿主也不得因缺失拦住导航）。
+- **`origin` 只带一跳**：要「两跳前那条列表数据」拿不到——私有数据在**产出时**就写进该对象的 `metadata`，它随 `origin` 原样回来。
+- **宿主已剥 `target` / `card`**：`origin.value` 上的跳转描述与卡片 DSL 不随 `origin` 回传（下游用不上，且会递归膨胀）；`metadata` 原样保留、不做安全过滤。
+- **`from` 是位置不是数据**：只回答「从哪一页来」，内容字段一律看 `origin`；`from.coverUrl` / `from.metadata` 是给播放页首帧/封面参数的**兜底摘要**，不是「第二份内容数据」。
+
+**同一个对象，两种读法**（列表侧 / 页面侧别混）：
+
+| | 列表侧四入口（`fetchList`/`search`/`getExplore`/`getTags`） | 页面侧三入口（`fetchDetail`/`fetchReadingPage`/`fetchPlayUrl`） |
+|---|---|---|
+| 回答什么 | 「把这个页面列举成本页条目」/「按这个词搜」 | 「点中一份数据，去它的哪一页」 |
+| 主要读 | `query`（search）/ `url`（页面通道）/ `page` / `cursor` / `category` / `channel` | `url`（恒有）+ 可选 `origin` / `from` |
+| 缺省 | 全可缺（缺 url = 站点默认页） | 仅 `url` 必填，`origin`/`from` 都可缺 |
+
+**`metadata` 是插件私有数据的唯一通道**：`ListItem` / `EpisodeItem` / `ChapterItem` / `JumpItem`（tags、tagGroups、recommendations 的行）/ `video` 块 / `link` 块都可带 `metadata?: Record<string, unknown>`。宿主只搬运不解析，**约定 JSON 可序列化、建议 ≤ 2 KB**（别塞大图、整页 HTML）；出流参数、加密信息、计数等写在产出该对象时，点它跳转时随 `origin.value.metadata` 回到页面方法。别再往 URL 里编参数，也别靠落盘缓存回查（community_site_a 曾因缺这条通道维护媒体缓存，LRU 淘汰写错就报「列表缓存缺失」）。
+
 ## ArticleDetail — 文章详情
 
 ```typescript
@@ -174,28 +301,54 @@ interface ArticleDetail {
 | `text` | `content: string` | `title?: string` | 纯文本段落。`title` 可选：区标题——带标题时宿主渲染为标题区样式（与 tags/选集/章节同款分区标题 + 正文），用于**独立语义的文本区**（如简介 `{type:'text', title:'简介', content: desc}`，样式统一）；缺省保持裸段落（旧插件零改动）。`content` 内换行（`\n`）宿主保留换行显示（`pre-wrap` 语义），不得缩为一行 |
 | `heading` | `content: string`, `level: 1\|2\|3\|4\|5\|6` | — | 标题 |
 | `link` | `content: string`, `url: string` | `target?: PageJumpTarget` | 链接。默认为外链（浏览器打开）；带 `target` 时宿主优先内部导航（与 tags/recommendations 同款「有 target 优先、url 退为外链回退」） |
-| `chapter` | `content: Array<{title: string; url: string}>` | `coverUrl?: string`（条目级章节封面，缺省回退纯文字）、`target?: PageJumpTarget` | 章节列表（漫画/小说专用，含标题和阅读页 URL）。有 `coverUrl` 的项宿主渲染横向缩略图行，无图项纯色占位对齐行高；全块无图回退纵向文字列表 |
+| `chapter` | `content: Array<{title: string; url: string}>` | `coverUrl?: string`（条目级章节封面，缺省回退纯文字）、`subtitle?: string`（标题下第二行小字）、`badges?: CoverBadges`（封面四角角标，仅条目有封面时渲染）、`target?: PageJumpTarget`；块级 `next?: {url: string; label?: string}`（章节目录分页） | 章节列表（漫画/小说专用，含标题和阅读页 URL）。有 `coverUrl` 的项宿主渲染横向缩略图行，无图项纯色占位对齐行高；全块无图回退纵向文字列表。`subtitle`/`badges` 为 2026-11 新增（manga_site_h 首例），`next` 让章节目录分页不再由 `fetchDetail` 串行抓完（见下「章节目录分页」） |
 | `episodes` | `lines: Array<{name: string; episodes: Array<{title; url; target?}>}>` | `poster?: string`（块级播放占位底图）、`coverUrl?: string`（条目级剧集封面，缺省回退纯文字） | 影视「线路 × 剧集」：每条线路含若干剧集，**剧集 url 指向播放页（非媒体 URL）**，宿主点选后经 `fetchPlayUrl` 就地解析播放。有 `coverUrl` 的线路宿主渲染横向缩略图行（左 16:9 图右标题），无图项纯色占位对齐；全块无图回退文字宫格 |
 | `tags` | `content: Array<{name: string; url: string}>` | `title?: string` | 标签/chip 流（标签名称与标签页链接）。`title` 可选（2026-08）：区标题，缺省宿主渲染「标签」；用于**独立语义的 chip 组**（如 manga_site_c 作者区 `{type:'tags', title:'作者', content:[作者 chips]}`——样式同标签、语义独立，作者项 target 指向作者列表页） |
 | `tagGroups` | `groups: Array<{name: string; content: Array<{name: string; url: string}>}>` | `title?: string` | 标签分组块（详情页一行一种类型，类型名动态）。`title` 为块大标题，缺省宿主渲染「标签」；`groups` 每项为一个类型行，`name` 为类型名（动态字符串，如 女性/男性/其他，站点各异），`content` 为该类型下的标签项（与 `tags` 项同形，跳转语义同 `tags`）。空 `groups` 时宿主隐藏整块 |
-| `recommendations` | `content: Array<{title: string; url: string; coverUrl?: string}>` | `title?: string`, `viewMore?: PageJumpTarget`, `coverUrl?: string` | 推荐内容列表（详情链接与可选封面）。`title`（2026-10）：块级区标题，缺省宿主渲染「推荐」——站点推荐维度各异（相关推荐 / 同模特 / 同分类），如实命名由插件声明，它同时是「更多」落地页导航栏标题的来源。`viewMore`（2026-10）：块级「更多」跳转，与 `ExploreSection.viewMore` 同型同语义，见下文「块级『更多』入口」 |
+| `recommendations` | `content: Array<{title: string; url: string; coverUrl?: string}>` | `title?: string`, `style?: string`, `viewMore?: PageJumpTarget`, `coverUrl?: string` | 推荐内容列表（详情链接与可选封面）。`title`（2026-10）：块级区标题，缺省宿主渲染「推荐」——站点推荐维度各异（相关推荐 / 同模特 / 同分类），如实命名由插件声明，它同时是「更多」落地页导航栏标题的来源。`style`（2026-11）：iOS 推荐块样式，只接受 6 个单子项样式（`rail` / `wall` / `listPreviewFull` / `focusBanner` / `peopleRow` / `watchProgress`），缺省/非法/`hero`/多列 id 一律回退 `rail`，见下文「推荐块样式」。`viewMore`（2026-10）：块级「更多」跳转，与 `ExploreSection.viewMore` 同型同语义，见下文「块级『更多』入口」 |
 | `image` | `url: string` | `caption?: string`, `width?`, `height?` | 图片 |
 | `video` | `target: { action:'play', url }`（url 缺失时） | `url?`, `poster?`, `duration?`（秒）, `platform?`, `referer?`, `qualities?` | 视频。`url` 变可选——缺省时**必须**携带 `target:{ action:'play', url }`（url 为详情页/播放页 URL），宿主渲染为播放占位，点播时懒调 `fetchPlayUrl` 现算出流；`referer` 仅在 CDN 校验 Referer 时设置（详见 `video-playback.md`）。`qualities` 为多清晰度档位（每个清晰度独立 URL 的站点用），`url` 为默认档；master playlist 多码率的站点**无需声明**（宿主播放器自动解析 levels 渲染清晰度菜单） |
-| `gallery` | `images: Array<{url; caption?}>` | — | 图片集（横滑缩略图 + 点开全屏预览，预览复用同一 `url`）。**给原图链**：站点若「缩略图 ≠ 原图」（如 kvs_site_a 视频截图 `img[data-original]` 480×270 vs `a[href]` 1920×1080），而该组图**没有**阅读页通道时，取缩略图 = 点开还是糊的（同样 200 + 合法 JPEG，不报错）；与 ReadingPage.pages 同一条红线。有阅读页通道的（如漫画）预览图可给缩略图、原图留给 `pages` |
+| `gallery` | `images: Array<{url; caption?}>` | `pagination?: PaginationMeta`（游标式分页） | 图片集（横滑缩略图 + 点开全屏预览，预览复用同一 `url`）。**给原图链**：站点若「缩略图 ≠ 原图」（如 kvs_site_a 视频截图 `img[data-original]` 480×270 vs `a[href]` 1920×1080），而该组图**没有**阅读页通道时，取缩略图 = 点开还是糊的（同样 200 + 合法 JPEG，不报错）；与 ReadingPage.pages 同一条红线。有阅读页通道的（如漫画）预览图可给缩略图、原图留给 `pages`。**详情页自带预览网格（作品页缩略图/截图墙/剧照集）时必须产出本块**（判定方法与全量口径见 `website-analysis.md` §3「详情页画廊判定」）；**块顺序统一放在章节/阅读入口块上方**（2026-11 起全仓同款）；子内容卡封面网格不算，归 `recommendations`。图序来自「服务端现发签名」的 CDN（如 `?verify=<过期秒>-<hash>`）时每次 `fetchDetail` 现取、不落长期缓存——签名过期由重进详情自动刷新（见 pitfalls.md #111）。可选 `pagination`（游标式）声明后 `images` 只是首批，宿主横滑到队尾时以**同一延迟段 key + `entry.cursor`** 再调 `fetchDetailSegments` 续批；key 建议写成 `gallery:<首章order>`，补段时就不必重拉章节列表 |
 | `divider` | — | — | 分割线 |
+| `delayed` | `key: string` | `label?: string`, `blocks?: ContentBlock[]` | 详情延迟段占位：宿主首帧后调 `fetchDetailSegments(entry)`，按 `entry.segments` 补取并就地替换；`blocks` 是补取失败时的内联降级内容。使用必须抬 `minRuntimeVersion`，详见下文「详情延迟段」 |
 
 `link.url`、`chapter.content[].url`、`chapter.content[].coverUrl`、`episodes.lines[].episodes[].url`、`episodes.lines[].episodes[].coverUrl`、`tags.content[].url`、`recommendations.content[].url` 以及
 `recommendations.content[].coverUrl` 必须是完整的绝对 URL，供宿主直接跳转或代理加载。
 
 `chapter` / `episodes` / `tags` / `recommendations` / `link`（2026-08 扩展）各项还支持可选的 `target`（结构化跳转，见下文「PageJumpTarget」）。**有 `target` 时宿主优先用它驱动内部导航，`url` 退为外链回退**；无 `target` 时沿用 URL 约定（标签 url 的 query → `fetchList` 的 `category`、推荐 url → `fetchDetail`、剧集 url → 宿主按播放页处理、link → 浏览器外链打开）。
 
+**可点对象都能带 `metadata`**：`chapter` 条目（`ChapterItem`）、`episodes` 的剧集（`EpisodeItem`）、`tags`/`tagGroups`/`recommendations` 的行（`JumpItem`）、`link` 与 `video` 块——放插件私有数据（出流参数、加密信息等），宿主只搬运不解析；点它跳转时随 `origin.value.metadata` 回到页面方法（约定 JSON 可序列化、建议 ≤ 2 KB，详见上文「页面入口 PageEntry」节）。
+
 **episodes 与 recommendations 的判定**：条目 URL 可经 `fetchPlayUrl` 出流的同站可播清单进 `episodes`（即使站点侧叫「推荐/同社团/播放清单」，anime_site_a 案例），纯导流进详情、无出流能力的才进 `recommendations`。
+
+### 章节目录分页（`chapter.next`，2026-11）
+
+站点章节目录自己分页（如 manga_site_h 12 話/页）时，**不要把 `fetchDetail` 写成串行抓完所有目录页**
+（几十页目录会拖慢整页、且中间失败会静默缺章）。改为只回当前页 + `next`：
+
+```javascript
+blocks.push({
+  type: 'chapter',
+  content: chapters,                         // 当前页的章节
+  next: { url: nextPageUrl, label: '載入下一頁（2/2）' }, // 末页不写 next
+})
+```
+
+- 宿主在块尾渲染「加载下一页」；点按以 `next.url` 调 **`fetchDetail`**，只取返回详情里的
+  `chapter` 块内容、按条目 `url` 去重后追加，并采用最后一个 chapter 块的新 `next`
+  （末页不写 `next` 即收掉按钮；`next.url` 指回本页 = 宿主收掉按钮防死循环）。
+- **`next.url` 必须能作为 `fetchDetail` 的入口**（返回包含 chapter 块的详情）：SSR 站的
+  `-page-N-mode-grid.html` 天然满足；接口型站点可让插件在 `fetchDetail` 里按该 URL 只产 chapter 块。
+- **使用本能力的插件必须把 `manifest.minRuntimeVersion` 抬到 `1.6.0`**（老宿主不渲染按钮，
+  只显示第一页章节 = 静默缺章）。
+- 章节条目 `subtitle`（如「55P · 2026-02-20」）与 `badges`（`CoverBadges` 四角，如「第1話」）
+  只做展示；`badges` 仅在有 `coverUrl` 时渲染，无封面时宿主不凭空占位。
 
 ### 块级「更多」入口（`recommendations.viewMore`，2026-10）
 
 详情页推荐块的「更多」按钮 = `recommendations.viewMore`（`PageJumpTarget`，与发现页分区的
 `ExploreSection.viewMore` **同型同语义**）。宿主在块标题右侧渲染「更多」（`title` 缺省「推荐」），
-点击进**该推荐维度的列表页**（宿主列表页，`fetchList` 按 `context.page` 驱动无限翻页），
+点击进**该推荐维度的列表页**（宿主列表页，`fetchList` 按 `entry.page` 驱动无限翻页），
 落地页导航栏标题取块级 `title`。
 
 ```javascript
@@ -226,6 +379,28 @@ blocks.push({
    不再渲染分页锚（以锚为准），超界页站方回 404/空片段时 `page>1` 收敛为空列表（无更多），
    首页仍照常抛错。
 
+### 推荐块样式（`recommendations.style`，2026-11）
+
+`recommendations` 支持可选 `style`，让插件指定 iOS 详情页里这个推荐块的卡片模板；
+**只 iOS 消费，DevConsole / 其他宿主忽略**。只接受 6 个**单子项样式**：
+`rail` / `wall` / `listPreviewFull` / `focusBanner` / `peopleRow` / `watchProgress`。
+
+- **默认**：缺省、未知 id、`hero`、多列 id 一律回退 `rail`（旧 120×160 推荐卡不再使用，统一走样式模板）。
+- **块头不变**：`title`（缺省「推荐」）+ `viewMore` 的「更多」始终保留；`style` 只换内容区。
+- **条数**：按 `HomeStyle.itemLimit` 截断（rail 20 / wall 20 / listPreviewFull 8 / focusBanner 5 / peopleRow 12 / watchProgress 8）；超出部分不渲染，需要完整内容时配 `viewMore`。
+- **字段仍按 `RecommendationItem` 给**：`{ title, url, coverUrl?, target?, metadata? }`；已读标记、`target` 优先跳转、`ClickOrigin.row` 语义不变。
+- **增量字段**：旧宿主忽略并按原推荐卡渲染，不需要抬 `minRuntimeVersion`。
+
+```javascript
+blocks.push({
+  type: 'recommendations',
+  title: '同模特作品',
+  style: 'wall',                 // 可选；缺省 rail
+  content: related,              // [{ title, url, coverUrl?, target?, metadata? }]
+  viewMore: { action: 'list', url: targetUrl, category: 'model=1' },
+})
+```
+
 示例：
 ```javascript
 const blocks = [
@@ -247,6 +422,49 @@ const blocks = [
 ]
 ```
 
+## 详情延迟段（delayed + fetchDetailSegments）
+
+详情里有「很慢但可以晚点到」的一块（额外接口换来的推荐行、要富化的作者/标签）时，`fetchDetail` 放一个占位块并**立即返回**：
+
+```javascript
+blocks.push({ type: 'delayed', key: 'recommendations', label: '推荐' })
+// 可选：blocks 给补取失败时的内联降级内容（可空 = 骨架）
+```
+
+宿主首帧后按 `entry.segments` 回调**可选导出** `fetchDetailSegments(entry)`：
+
+```javascript
+async function fetchDetailSegments(entry) {
+  const keys = Array.isArray(entry && entry.segments) ? entry.segments : []
+  const out = []
+  if (keys.includes('recommendations')) out.push({ type: 'recommendations', content: await loadRecommend(entry.url) })
+  return out
+}
+```
+
+- 返回**只含这些段的 blocks**（不是完整 `ArticleDetail`），按 key 就地替换占位块；位置即顺序，无锚点，同 key 幂等（宿主可能因重试再问一次）。
+- `entry.url` / `entry.origin` / `entry.from` 与 `fetchDetail` 收到的完全一致。
+
+三条红线：
+
+1. **用 `delayed` 必须抬 `manifest.minRuntimeVersion`**：老宿主遇到未知块类型是整页失败（不是跳过），不抬 = 老用户白屏。
+2. 返回只含这些段、且幂等。
+3. **别把必要内容挪进段**：补取失败时宿主只渲染 `delayed` 块的内联 `blocks`（可空 = 骨架），挪走等于丢内容。
+
+**大块（典型：首章整章画廊）走延迟段 + 分批取数，不要一次拉全**：
+首章 1000+ 页的漫画站点，接口每页 40 张就有 30+ 个请求；一次拉起会让详情首屏等 5s，
+且在途请求占满共享 JS 队列/网络，**整个插件后续的列表与详情一起发顿**。做法：
+`fetchDetail` 只放 `{type:'delayed', key:'gallery:<首章order>', label:'首章', onFailure:'retry'}`；
+`fetchDetailSegments` 每次只取 `pages?page=N` **一页**，回 gallery 块 +
+`pagination:{strategy:'cursor', hasMore, nextCursor, total}`。宿主横滑到队尾时带同一 key +
+`entry.cursor` 再问一次；`hasMore:false` 即到底。**不再设预览上限/整块省略**；
+阅读页 `pages` 仍给全量（旧宿主 / CLI `--all-pages` 通道）。**续批失败必须抛错**，
+不要返回空 gallery——宿主会把空段当成「已到底」，用户既看不到失败也无法点重试；
+推荐等可选段才静默回空。实测与复现步骤见
+`pitfalls.md`「详情首章页数极大时…」「阅读器一次并发拉完整章…」两条。
+
+验证：`lingshu run <id> detail-segments <url> --segments 'gallery:1'`；下一批加 `--cursor 2`。
+
 ## PageJumpTarget — 结构化跳转目标
 
 插件用 `PageJumpTarget` 显式声明「点这里去哪」，替代隐式的 URL 约定。挂在 `tags` / `recommendations` / `chapter` 内容项的可选 `target` 字段上。判别联合，按 `action` 区分：
@@ -258,10 +476,10 @@ type PageJumpTarget =
                                                           // 组合查询串；channel 为通道标识，
                                                           // 二者至少其一
   | { action: 'search'; query: string }     // 搜索
-  | { action: 'detail'; url: string }       // 详情页（url 传给 fetchDetail）
-  | { action: 'reading'; url: string }      // 阅读页（url 传给 fetchReadingPage）
-  | { action: 'play'; url: string }         // 出流入口（url 为详情页或播放页 URL，宿主调
-                                            // fetchPlayUrl 解析出最终流； +）
+  | { action: 'detail'; url: string }       // 详情页（url 作为 entry.url 传给 fetchDetail）
+  | { action: 'reading'; url: string }      // 阅读页（url 作为 entry.url 传给 fetchReadingPage）
+  | { action: 'play'; url: string }         // 出流入口（url 为详情页或播放页 URL，作为 entry.url
+                                            // 调 fetchPlayUrl 解析出最终流； +）
   | { action: 'categories' }                // 分类页
 ```
 
@@ -284,6 +502,7 @@ interface ReadingPage {
   sourceName: string     // 来源名称
   sourceUrl: string      // 阅读页 URL
   pages?: string[]       // 兼容通道：页面图片 URL 列表（漫画/图集）。content 有则优先，缺则停用回退
+  pagination?: PaginationMeta //  章内分页：存在时 pages 只是本批（见下文）
   content?: ContentBlock[]  // 章节内容块：图文任意混排（text/heading/image/link…）。
                             // 单页全文小说直接把正文放这里，无需章节列表
   prevUrl?: string       // 上一章 URL
@@ -292,7 +511,8 @@ interface ReadingPage {
 }
 ```
 
-通过可选的 `fetchReadingPage(url)` 方法返回。适用于漫画章节、图片集、小说正文（`content`）、
+通过可选的 `fetchReadingPage(entry)` 方法返回（`entry.url` 为章节/阅读页 URL）。
+适用于漫画章节、图片集、小说正文（`content`）、
 连环画等章节/逐页浏览内容。**单页全文类**（整篇小说/长篇帖文）不必走它——`fetchDetail`
 直接出 `text`/`heading` blocks 即可。
 
@@ -309,6 +529,19 @@ interface ReadingPage {
 > 取错**不会报错**——缩略图同样 200 + 合法 JPEG，宿主照常渲染，只是用户看到糊图。
 > 故：原图与缩略图分别收（可各自断言），并以「页数与站点声明张数一致」兜底
 > （如 `Images: 32` ↔ `pages.length === 32`）。
+
+**章内分页**：宿主分页模式恒带 `entry.page >= 1`，插件只回该批 `pages`
+（站点接口一页，manga_site_g 40 张），并回
+`pagination:{strategy:'page', page, pageSize, total, totalPages, hasMore}`：
+- `total` = 章内**总张数**（进度条/历史百分比必填；拿不到总数的站点不要声明分页，直接回整章全量）；
+- `pageSize` = 固定批大小（宿主窗口化续读/跳页算绝对页序用）；**非末批必须返回恰好
+  `pageSize` 个元素**（无法出 URL 的 media 保留空占位），过滤会让宿主后续页序整体漂移；
+- `totalPages` = 总批数（宿主防越界；`meta.pages` 即可）；
+- 宿主向上跨章时会先取第 1 批读 `totalPages/pageSize`，再直接取**末批**连接上一章；
+  批大小必须与接口页一致（游标式分页无法反查末批，宿主会回退整章全量）；
+- 不带 `entry.page`（旧宿主 / CLI `--all-pages`）必须回整章全量，保持旧行为。
+**分页模式禁止 `Promise.all` 拉所有页**——每次调用只发当前批这一个请求；同类图片接口
+每页固定张数的站点（manga_site_g 40）照此实现。
 
 ## PlayUrlResult — 播放解析结果（fetchPlayUrl）
 
@@ -330,8 +563,9 @@ interface PlayUrlResult {
 }
 ```
 
-> 入参语义：`fetchPlayUrl(url)` 的 `url` 是「出流入口 URL」——剧集播放
-> 页、视频详情页、或任何能解析出最终流的页面。插件可在入口页内多跳解出播放参数再取流。
+> 入参语义：`fetchPlayUrl(entry)` 的 `entry.url` 是「出流
+> 入口 URL」——剧集播放页、视频详情页、或任何能解析出最终流的页面。插件可在入口页内多跳解出
+> 播放参数再取流；`entry.origin`（剧集 / video 块）可能缺省，私有出流参数见其 `metadata`。
 
 ## 线路 × 剧集（episodes block + fetchPlayUrl）
 
@@ -351,7 +585,7 @@ interface PlayUrlResult {
     poster: coverUrl,
   })
   ```
-- **`fetchPlayUrl(playPageUrl)`**：可选导出，把播放页 URL 解析为 `PlayUrlResult`（可多跳：播放页 → 播放器配置如 `player_aaaa` → 自定义播放器 → 签名/加密链路）。宿主在用户点选剧集时**懒调用**，结果按会话缓存（URL 常带时效 `auth_key`，详见 `video-playback.md` 的播放页解析节）。
+- **`fetchPlayUrl(entry)`**（`entry.url` = 播放页 URL）：可选导出，把播放页解析为 `PlayUrlResult`（可多跳：播放页 → 播放器配置如 `player_aaaa` → 自定义播放器 → 签名/加密链路）。宿主在用户点选剧集时**懒调用**，结果按会话缓存（URL 常带时效 `auth_key`，详见 `video-playback.md` 的播放页解析节）。
 - **不可解析就明确报错**：网盘线/未知加密在 `fetchPlayUrl` 中带来源信息抛错，宿主就地展示错误与重试，不静默。
 
 ## 视频清晰度（双通路）
@@ -517,9 +751,9 @@ interface Listing {
   name: string        // 页签名（如 "最新A漫"、"月排行"）
   url?: string        // 页面通道：目录页直接是页面 URL，宿主以该 URL 调 fetchList({url})。
                       // 与 category 二选一或并存（宿主优先 url）；合集/专题类入口用它；
-                      // explore 条目用它作「探索页标识」（透传为 getExplore(context).url）
+                      // explore 条目用它作「探索页标识」（透传为 getExplore(entry).url）
                       // 兼作宿主「网站原页」按钮的地址（见下「网站原页地址」一段）
-  channel?: string    // 列表通道标识：宿主透传进 fetchList 的 context.channel，
+  channel?: string    // 列表通道标识：宿主透传进 fetchList 的 entry.channel，
                       // 插件优先按它分派（建议复用 classifyPath 的 kind 取值）
   origin?: string     // 显式网站原页地址（2026-10，Q13）：只喂宿主那颗 globe，**不进抓取**。
                       // 只在 url 不是网页地址（explore 标识）或压根没有 url 时才需要写；
@@ -537,11 +771,11 @@ interface Listing {
 ```
 
 **探索页条目（listsings-first，2026）**：`kind: 'explore'` 的 listing 不是列表页，而是
-**探索页**——内容形态 = `getExplore(context)` 的聚合 feed（`ExploreSection[]`）。规则：
+**探索页**——内容形态 = `getExplore(entry)` 的聚合 feed（`ExploreSection[]`）。规则：
 
 - **可配置多个**：同一源可声明多个 explore 条目（如「推荐」默认探索页 + 「gossip头条」
-  单分区探索页），靠 **`url` 字段区分**（透传为 `getExplore(context).url`，插件按
-  context 分支返回不同分区）；无 `url` 的条目 = 默认探索页（等价零参调用）。
+  单分区探索页），靠 **`url` 字段区分**（透传为 `getExplore(entry).url`，插件按
+  `entry.url` 分支返回不同分区）；无 `url` 的条目 = 默认探索页（等价零参调用）。
 - **不消费 `category`/`filters`**：探索页是聚合 feed，无目录页筛选语义；`filters`
   被宿主忽略（但仍是列表页属性，列表条目照常使用）。
 - **位置随意**：explore 条目可在顶层平铺页签，也可在 `children` 导航树中作叶子
@@ -580,7 +814,7 @@ async function getListings() {
 - **能给出真实页面地址的目录页就写 `url`**（站点的 `/latest`、`/tags/`、`/rank/weekly`
   这类桌面浏览器打得开的地址）——只写 `category` 的目录页在宿主里**没有**原页按钮
   （`category` 是 `fetchList` 的内部查询串，宿主不拼、也不回退首页）。
-- **`kind:'explore'` 条目的 `url` 是探索页标识不是地址**（`getExplore(context).url`
+- **`kind:'explore'` 条目的 `url` 是探索页标识不是地址**（`getExplore(entry).url`
   的分支键，宿主不当原页用）——想让它有原页按钮，写**显式 `origin`**
   （video_site_a「gossip头条」：`{ kind:'explore', url:'news', origin: `${BASE_URL}/黑料gossip/推荐` }`）。
 - **`origin` 只用于展示、不进抓取**：抓取仍是 `url`/`category`；**留空 = 没写**（回落
@@ -600,7 +834,7 @@ async function getListings() {
 - **目录页筛选 = 目录页的属性**：各目录页独有的筛选组（题材/地区/年份…）放
   `Listing.filters`，不要塞进全局 `getCategories`。
 - **`getCategories` 只保留 search 真正消费的组**：筛选表单每个组必须有实效
-  （应用后经 `search(query, {category})` 生效）。若某组只被 `fetchList` 消费、
+  （应用后经 `search({ query, category })` 生效）。若某组只被 `fetchList` 消费、
   search 不读它（如 manga_site_b 的 `c`），把它迁到 `getListings()`。
 - **无 search 但有 getCategories → 应提供 getListings**：没有搜索能力的源
   不展示筛选表单，分类内容只能经 listings 目录页触达（如 manga_site_f）。
@@ -608,7 +842,7 @@ async function getListings() {
   分类页分析第 7 条）。
 - `category` 与 `getCategories` 的值编码共用契约（`key=id`、
   `key=id1,id2,-id3`、sort 方向后缀等），`fetchList` 必须从
-  `context.category` 解析。
+  `entry.category` 解析。
 - **filters 选项必须真实**：从目录页内嵌筛选块逐链接提取（id 取筛选路由原文，
   如 movie_site_c `/show/` 段位值）。筛选路由被站点反爬拦截时（movie_site_c `/show/` 前缀
   全系 CF 403），**声明真实选项、`fetchList` 对筛选键请求如实报错**（带站点
@@ -619,7 +853,7 @@ async function getListings() {
 混合内容站（导航混合分类/搜索/短视频/新闻/合集、每类落页结构不同、合集两级或更深）的
 入口模型三件套：
 
-1. **页面通道（Page Channel）**：`fetchList` 按 `context.url` 分派 → 任意「页面 URL →
+1. **页面通道（Page Channel）**：`fetchList` 按 `entry.url` 分派 → 任意「页面 URL →
    ListItem[]」。判断一个形态（首页/分区/分类/合集/专题/搜索页/翻页）能否走它：只要插件能
    把一个 URL 解析成本页条目，就用 `fetchList({url})`，**不造新类型、不加新导出**。
 2. **导航树**：`getListings()` 返回可嵌套的 `Listing[]`（`children` 递归）承载站点的
@@ -637,49 +871,97 @@ href 形态（`?page=` 或 `/N`）做确认。
 
 ## 懒播放解析（泛化）
 
-`fetchPlayUrl(url)` 的入参从「剧集播放页 URL」泛化为「**任意出流入口 URL**」（详情页/播放页/
-任何能解析出最终流的页面）——详情页即播放入口的站也可直接 `fetchPlayUrl(detailUrl)`，内部
-多跳（GET 详情 → 解包参数 → 调解析接口 → 提取 m3u8/直链）。「详情页给播放占位」用
+`fetchPlayUrl(entry)` 的 `entry.url` 从「剧集播放页 URL」泛化为「**任意出流入口 URL**」（详情页/
+播放页/任何能解析出最终流的页面）——详情页即播放入口的站也可直接 `fetchPlayUrl({ url: detailUrl })`，
+内部多跳（GET 详情 → 解包参数 → 调解析接口 → 提取 m3u8/直链）。「详情页给播放占位」用
 `video` 块的「无 url + `target:{action:'play',url}`」表达（见上文 ContentBlock.video）。
 
 ## ExploreFeed — 发现页（多分区聚合 feed）
 
-发现页是站点的聚合 feed（热门 / 最新 / 推荐等），通过可选的 `getExplore()` 方法返回。
+发现页是站点的聚合 feed（热门 / 最新 / 推荐等），通过可选的 `getExplore(entry)` 方法返回。
 **探索页条目（listings-first）**：探索内容经 `getListings()` 里的 `kind:'explore'` 条目
-暴露给浏览页（iOS 不再固定显示「首页」），宿主持有该条目的 `url` 并以它为 context 调用
+暴露给浏览页（iOS 不再固定显示「首页」），宿主持有该条目的 `url` 并以它为探索页标识调用
 本方法——同一源可配置多个探索页。
 
 ```typescript
-interface ExploreContext {
-  url?: string       // 探索页标识（Listing.kind==='explore' 条目的 url 透传）；缺省 = 默认探索页
-}
-
 interface ExploreSection {
-  title: string          // 分区标题（如 "热门"）
+  groupName: string      // 分区组名（必填）：分区头/hero pill 显示名，也是分区身份（id、首页数据源匹配、分页判重）
+  itemTitle?: string     // 多列样式的卡内标题；缺省回退 groupName；单子项样式不使用
+  style?: string         // iOS 探索页样式 id：'hero' + HomeStyle 的 16 个 id（见下「分区样式」）
   items: ListItem[]      // 本分区条目（结构同列表项）
   viewMore?: PageJumpTarget  // 「查看更多」跳转，依赖 PageJumpTarget
 }
 
-type ExploreFeed = ExploreSection[]  // 多个分区组成的探索页
+type ExploreFeed = ExploreSection[]  // 多个分区组成的探索页（legacy 全量）
+
+interface ExploreResult {            // 分页信封
+  sections: ExploreSection[]         // 本页分区
+  pagination?: PaginationMeta        // 复用 （page / cursor 判别 + hasMore）
+}
+
+getExplore(entry): Promise<ExploreFeed | ExploreResult>   // Array = 全量，Object = 分页
 ```
 
-**用法**：每个分区是一组 `ListItem` + 可选的「查看更多」跳转（`viewMore` 为 `PageJumpTarget`，如 `{ action: 'list', category: 'sort=hot' }`）。`getExplore()` 不消费 `page`/`category`/`target`；`context.url` 只作探索页标识（多个 explore 条目 = 多 url 多页）。详情页推荐块有**同型同语义**的块级 `viewMore`（见上文「块级『更多』入口」，两处共用一个契约与一条纪律：无对应列表页就不写）。
+**用法**：每个分区是一组 `ListItem` + 可选的「查看更多」跳转（`viewMore` 为 `PageJumpTarget`，如 `{ action: 'list', category: 'sort=hot' }`）。`getExplore(entry)` 不消费 `category`/`target`；`entry.url` 只作探索页标识（多个 explore 条目 = 多 url 多页）。详情页推荐块有**同型同语义**的块级 `viewMore`（见上文「块级『更多』入口」，两处共用一个契约与一条纪律：无对应列表页就不写）。
+
+**分区样式（2026-11）**：`style` 让插件指定 iOS 探索页里这个分区的呈现模板；**只 iOS 消费，DevConsole / 其他宿主忽略**。可选 id = `hero` + 16 个 `HomeStyle` 稳定 id：
+
+| 类型 | id | 说明 |
+| --- | --- | --- |
+| 探索专属 | `hero` | 顶部大图轮播（原自动 hero 的显式化） |
+| 单子项 | `rail` / `wall` / `listPreviewFull` / `focusBanner` / `peopleRow` / `watchProgress` | 直接渲染分区条目；分区头保留 |
+| 多列 | `listPreviewSmall` / `listPreviewMedium` / `listPreviewWide` / `listPreviewLarge` / `listPreviewExtraLarge` / `coverSmall` / `coverMedium` / `coverWide` / `posterCollage` / `rankingCompact` | 整分区当作一张子项卡；分区头隐藏 |
+
+规则：
+
+- **默认**：首分区缺省/非法 `style` 且「≥2 条、每条有封面」→ `hero`；其余分区（含首分区不满足条件时）→ `rail`。显式 `style` 永远优先。
+- **名字**：`groupName` 是**身份**（`ExploreSection.id`、首页数据源匹配、分页判重）兼分区头/hero pill 显示名；`itemTitle` 只作多列卡内标题，缺省回退 `groupName`。`title` 已不是契约字段，新插件禁写；旧插件的 `title` 由宿主按 `groupName` 兜底（迁移窗口），需要兼容旧宿主时可在迁移期双写 `title` + `groupName`。`groupName` 空白 = 无效分区（宿主跳过），不再支持空串隐藏分区头；`itemTitle` 显式空串 = 卡内标题留空。
+- **`viewMore`**：单子项保留分区头「更多」；多列把它当卡片的「打开列表」动作（无 `viewMore` 时标题区不可点，卡内条目仍可点详情）；`hero` 渲染右上角「更多」胶囊。落地页导航栏标题取用户看到的显示名：单子项/hero = `groupName`，多列 = `itemTitle ?? groupName`。
+- **条数**：按 `HomeStyle.itemLimit` 截断（rail 20 / wall 20 / listPreviewFull 8 / focusBanner 5 / peopleRow 12 / watchProgress 8；多列按模板自身 3/6/1/15/3 等）。超出部分不渲染，**要完整内容就配 `viewMore` 或在插件侧截断**。
+- **hero**：只放有封面的前 6 条，其余条目（含有无封面者）在下方以 `rail` 续排；有封面条目 <2 时整分区降级 `rail`。
+- **容错**：未知 id / 非法值静默回退（不抛错、不报警告）；旧宿主忽略 `style`、按原固定形态渲染（`style` 是增量字段，**不需要抬 `minRuntimeVersion`**）。`groupName` 改名是破坏性协议变更，旧宿主只认 `title`。**同页 `groupName` 必须唯一**——它是行身份与首页数据源定位键，重名会串行/串源。
 
 ```javascript
-async function getExplore(context = {}) {
-  const pick = String((context && context.url) || '')
+// 分区：排行榜用紧凑榜单卡（多列样式隐藏分区头，卡内标题取 itemTitle）
+{ groupName: '每日排行', itemTitle: '日榜', style: 'rankingCompact',
+  items: await fetchDaily(page), viewMore: { action: 'list', category: 'rank=daily' } }
+// 分区：海报墙；itemTitle 省略时卡内标题回退 groupName
+{ groupName: '最新上架', style: 'wall', items: await fetchLatest(page) }
+```
+
+**探索页分页（2026-10）**：站点「最新/推荐」这类**扁平无限流**（逐页 20 条、跨页零重叠、
+深页仍有数据）可以翻页——`getExplore` 读 `entry.page`（宿主翻页时带，首载不带 = 第 1 页），
+回 `ExploreResult` 信封：
+
+- **首分区是可翻页的扁平流**；分区头（专题等导航入口）**站方常按页下发**——后续页要把本页新增的
+  专题照常回（丢了就是内容缺失，用户拿原站一比就看得出来），只是**别重复回已出现过的分区头**。
+  扁平流的后续页用**同名组名**收尾即可；宿主按 `groupName` 判重、标页次追加成新的行（不并进已加载的同名分区）。
+  **也可以让扁平流只出现在 p1、后续页只回专题**（community_site_a 动漫即如此）——此时 `hasMore` 就该看
+  「本页还有没有新分区」，铺完即停。
+- 末页信号：站方有 `total`/`hasMore` 就照抄；没有（多数接口都没有）就用「本页非空即 `hasMore`」，
+  空页回 `sections: []` + `hasMore: false` 收尾。**别在插件里循环拉全量**（已否决同款）。
+- 老插件零改动：不回信封 = 无分页概念，宿主不显示「加载更多」。单分区首页仍优先做普通列表（规则 12）。
+
+```javascript
+async function getExplore(entry = {}) {
+  const pick = String((entry && entry.url) || '')
+  const page = Number(entry && entry.page) > 0 ? Math.floor(Number(entry.page)) : 1
   const all = [
-    { keys: ['video'], title: '热门', items: await fetchHot(), viewMore: { action: 'list', category: 'sort=hot' } },
-    { keys: ['news'], title: 'gossip', items: await fetchNews() },
+    { keys: ['video'], groupName: '热门', items: await fetchHot(pick, page), viewMore: { action: 'list', category: 'sort=hot' } },
+    { keys: ['news'], groupName: 'gossip', items: await fetchNews(pick, page) },
   ]
-  // 无 url = 默认探索页（全部分区）；有 url 按探索页标识过滤（video_site_a 示范）
-  return pick ? all.filter((s) => s.keys.includes(pick)) : all
+  const sections = pick ? all.filter((s) => s.keys.includes(pick)) : all
+  // 不翻页的源：直接回数组（legacy 全量），宿主零新增 UI。
+  // 能翻页的源（如首分区是扁平无限流）：
+  //   return { sections, pagination: { strategy: 'page', hasMore: sections.length > 0, page } }
+  return sections
 }
 ```
 
+
 ## TagIndex — 标签索引页（首字分组云 / 分页云）
 
-`/tags/` 全量标签云走可选的 `getTags(context?)`（`TagContext={page?, category?}`，旧插件无参零改动），
+`/tags/` 全量标签云走可选的 `getTags(entry)`（`entry.page` / `entry.category` 都可缺；旧插件签名不变也能跑），
 经 `getListings()` 里 `kind:'tags'` 条目暴露（`url` 为索引页 URL，仅展示/回退；
 验证走 `getTags` 首页，不调 `fetchList`）。与 `fetchList` 正交：索引页无 slug 时
 `fetchList({url:'/tags/'})` 须报错指引到 `getTags`；标签视频列表仍走 `tag=<slug>` /
@@ -691,13 +973,13 @@ async function getExplore(context = {}) {
 
 **索引页自己的页级筛选**：`kind:'tags'` 叶子**同样消费
 `Listing.filters`**——宿主在标签索引页渲染筛选栏，选中项与 `Listing.category` 合并成
- 组合串，经 **`TagContext.category`** 透传（与 `fetchList` 的 `context.category`
-同口径同编码；空筛选不传键）。插件据此换页/换参数，**不要**为它另造 context 字段：
+ 组合串，经 **`entry.category`** 透传（与 `fetchList` 的 `entry.category`
+同口径同编码；空筛选不传键）。插件据此换页/换参数，**不要**为它另造字段：
 
 - 内容类型开关（kvs_site_a `/tags/` ↔ `/albums/tags/`，站点是**换页**不是查询参数 →
   `type` 是插件内部键，拦在 URL 构造里、别拼进站点查询串）；
 - 服务端排序（video_site_b `views|videos`）也是普通筛选组（`key:'sort'`），插件从
-  `context.category` 解析后拼进站点 URL——**`TagContext.sort` 已退役**（那曾是
+  `entry.category` 解析后拼进站点 URL——**旧的 `sort` 入参字段已退役**（那曾是
   宿主硬编码的单站档位，对无此能力的站是假能力）。
 
 > **分组边界不保证是独立容器**（kvs_site_a 案例，2026-10）：首字分组云的 DOM 有「一分组一容器」
@@ -725,7 +1007,7 @@ type TagIndex = TagGroup[]  // 多个分组组成的索引云（不做拼音排�
 ```
 
 ```javascript
-async function getTags(context) {
+async function getTags(entry) {
   // 首字分组云（kvs_site_b）：无参单次全量
   // const res = await request(`${BASE_URL}/tags/`)
   // const $ = $lib.cheerio.load(res.body)
@@ -734,27 +1016,12 @@ async function getTags(context) {
   // return groups // 裸 TagGroup[]
 
   // 分页云 + 索引页自己的筛选（video_site_b）：排序档来自 Listing.filters 的选中项
-  const params = parseCategory(context && context.category)
+  const params = parseCategory(entry && entry.category)
   const sort = params.sort === 'videos' ? 'videos' : 'views'
-  const page = Math.max(parseInt(context && context.page, 10) || 1, 1)
+  const page = Math.max(parseInt(entry && entry.page, 10) || 1, 1)
   const res = await request(`${BASE_URL}/tags.php?sort=${sort}${page > 1 ? `&page=${page}` : ''}`)
   // .tag-list a.list-card > strong + span("N videos · M views")；.pagination 取末页
   // return { groups: [{ title: `${sort} 第${page}页`, tags }], pagination: { strategy: 'page', hasMore, page, totalPages } }
-}
-```
-
-## PluginContext — fetchList 上下文
-
-```typescript
-interface PluginContext {
-  category?: string    // 分类筛选（传入组合后的查询字符串，如 "region=cn&type=rexue"）
-  url?: string         // 页面通道：任意列表页 URL（导航入口/合集/专题/分类落页），
-                       // 插件按 URL 分派到对应列表解析逻辑。与 category 二选一或并存
-  channel?: string     // 列表通道标识：Listing.channel / PageJumpTarget.list.channel
-                       // 的透传，有则优先按它分派、无则回退按 url 正则判定
-  page?: number        // 页码，从 1 开始
-  pageSize?: number    // 每页数量
-  cursor?: string      // 游标分页令牌：宿主取上一页 pagination.nextCursor 回传（仅 cursor 策略）
 }
 ```
 
@@ -766,8 +1033,8 @@ interface PluginContext {
 - 插件在 `getListings()` 每个叶子写 `channel`（取值自定，建议复用 `classifyPath` 的
   kind 返回值，如 `'video-list'` / `'album-list'` / `'category-index'`），在
   `target: { action:'list', url, channel }` 同样带上；
-- 三端宿主（runtime / DevConsole / iOS）原样透传进 `fetchList` 的 `context.channel`；
-- `fetchList` 首行 `resolveChannel(ctx, (url) => classifyByUrl(pathOf(url)))`：
+- 三端宿主（runtime / DevConsole / iOS）原样透传进 `fetchList` 的 `entry.channel`；
+- `fetchList` 首行 `resolveChannel(entry, (url) => classifyByUrl(pathOf(url)))`：
   有 channel 直接 `switch`，无（旧宿主 / 裸 `--url` 调试）才回退单点正则。
 
 `url` 仍是抓取地址与「网站原页」地址，不因有了 channel 而省略。ID/slug 提取同样
@@ -781,12 +1048,21 @@ interface PluginContext {
 interface ListResult {
   items: ListItem[]           // 本页条目
   pagination?: PaginationMeta // 分页元数据（可选）
-  layout?: { columns?: number } // 排布声明（可选，插件赢）：1~4，横竖通吃
+  layout?: { columns?: number } // 本页列数的默认值（可选）：1~4，横竖通吃；用户逐页设置优先
   filters?: CategoryGroup[]   // 本列表页自己的筛选组（可选）
+  redirect?: PageJumpTarget   // 「本 URL 不是列表页」的重定向（可选）
 }
 ```
 
-`layout.columns`（可选）：本页网格列数，**插件声明赢过用户全局列数**。竖海报页声明即覆盖（`1` = 强制单列大卡）；横图页缺省单列，声明 `≥2` 即进网格；`1~4` 之外宿主忽略回退全局。不声明 = 跟用户设置（我的页图片区 2/3/4）。
+`redirect`（可选）：目录树站里「专辑 / 内容页」同 URL 形态、只有抓完才知道时用——
+插件把列表卡统一挂 `target:{action:'list'}`（专辑点开是网格），`fetchList` 抓到**内容页**时回
+`{ items: [降级条目], redirect: { action:'detail', url } }`。宿主**只在首载**消费、以该目标
+**同栈位替换**当前列表页（不是 push）；翻页结果忽略。两条红线：**① 必须同时给 `items`**
+（旧宿主不识别该字段，只给 redirect = 空白页）；**② 替换不是 push**（列表页不能留在返回栈）。
+宿主实现：iOS `PageableListModel.redirectTarget` → `AppModel.replaceListWithRedirect`（校验栈顶身份）；
+DevConsole 用 `toJumpPatch` 重跑一次（自环不跟）。
+
+`layout.columns`（可选）：本页网格列数的**默认值**（原「插件声明赢过用户」语义已作废）。用户给该页设过列数就听用户的，没设才用这里。竖海报页声明即默认网格（`1` = 单列大卡）；横图页缺省单列，声明 `≥2` 才进网格；`1~4` 之外宿主忽略、回退下一级（用户全局「默认列数」）。不声明 = 跟用户设置（我的页「默认列数」1~4，默认 2）。**声明表达的是默认值不是强制**——想让某页恒为单列，应在卡片 DSL 根形态上表达，别指望宿主再给插件一套优先级（明确否决）。
 
 `filters`（可选）：**本列表页自己**可切换的筛选维度，与 `Listing.filters`（目录页条目）、
 `PageJumpTarget.list.filters`（跳转携带）**同型同编码**——`CategoryGroup[]`、key 是站点自己的参数名、
@@ -799,6 +1075,11 @@ interface ListResult {
 | `Listing.filters` | 进页**前**（页签已渲染） | 目录页自己的筛选 |
 | `PageJumpTarget.list.filters` | 跳转时（卡片上就有） | 落地页星期/字母筛选（manga_site_a/video_site_a） |
 | `ListResult.filters` | **抓到页面之后** | 选项按页不同、且只在页面里（video_site_c 工作室题材滑块） |
+
+**同一份静态筛选可以两处都声明**（可选优化，community_site_a 专题落地页排序，2026-10）：
+跳转携带的那份让筛选行**首帧就位**（结果回来前不闪、不挤内容），结果自声明的那份覆盖
+深链/收藏/历史等**没有跳转上下文**的进页。两份内容必须一致（宿主以结果为准），
+一致时无任何可观察差异。
 
 三条红线（都是踩过才定的）：
 
@@ -825,7 +1106,7 @@ interface PagePagination {
   totalPages?: number     // 总页数（可选）
 }
 
-// 游标式：宿主取 nextCursor 经 PluginContext.cursor 回传
+// 游标式：宿主取 nextCursor 经 entry.cursor 回传
 interface CursorPagination {
   strategy: 'cursor'
   hasMore: boolean        // hasMore:true 时 nextCursor 必填
@@ -840,8 +1121,56 @@ type PaginationMeta = PagePagination | CursorPagination
 - `cursor` 策略 `hasMore:true` 时 `nextCursor` 必填。
 - `items.length === 0` 时 `hasMore` 必为 `false`（避免宿主无限追加）。
 - 无可靠分页信号的源（如当日固定列表、单页趋势榜）应省略 `pagination`，只返回 `{ items }`，**不要**伪造 `hasMore`。
+- **同一源的不同页面形态可以各用一套策略**：按 URL 形态分派的 `fetchList` 依当前页返回 `page` 或 `cursor` 均可（manga_site_h：分类/搜索走页码、上传者作品页走 `-cursor-<n>.html` 游标），宿主逐页按返回的 `strategy` 驱动，不需要插件强行统一。
 
 **hasMore 启发式**（无服务端 total/no_more 信号时常用）：`hasMore = items.length > 0`——继续翻直到命中空页（空页 ⇒ `hasMore:false`）。如源站提供精确信号（如 B 站 `data.no_more`）应优先使用。
+
+## 账号登录（AccountSchema / getAccountCaptcha）
+
+登录表单由 `getAccountSchema()` 声明（宿主渲染、值经 `login(inputs)` 回传）：
+密码/Cookie 走 `loginFields`/`cookieFields`，**图形验证码**走 `captcha` 声明 + `getAccountCaptcha(inputs)`
+现取图。答案以 `inputs[captcha.field]` 随 `login` 回传。
+
+```ts
+interface AccountCaptchaSpec { field: string; label: string; placeholder?: string; required?: boolean }
+interface AccountCaptcha { image: string; message?: string }   // base64（可带 data）或 http(s)
+getAccountCaptcha?(inputs: Record<string, string>): Promise<AccountCaptcha | null>
+```
+
+```javascript
+function getAccountSchema() {
+  return {
+    loginFields: [
+      { name: 'username', label: '账号', type: 'text', required: true },
+      { name: 'password', label: '密码', type: 'password', required: true },
+    ],
+    captcha: { field: 'captcha', label: '验证码', required: true },
+  }
+}
+async function getAccountCaptcha(inputs) {
+  const data = JSON.parse((await $lib.http.get(`${BASE}/captcha`)).body)
+  $lib.storage.set('captcha-key', data.key)          // 一次性 key 跨 run 续接
+  return { image: data.img, message: '请输入图中字符' }
+}
+async function login(inputs) {
+  const key = $lib.storage.get('captcha-key')
+  const res = await $lib.http.post(`${BASE}/login`, {
+    username: inputs.username, password: inputs.password, key, captcha: inputs.captcha,
+  })
+  $lib.storage.remove('captcha-key')                 // 提交即消费
+  return { username: inputs.username, message: '登录成功' }
+}
+```
+
+**红线**：
+
+- **输入框由 spec 自带**，不要再把验证码字段写进 `loginFields`（新宿主会渲染两个输入框）。
+- `captcha` 与 `login` 是两次 run：**共用同一 `$lib.http` jar**（宿主共享），key/表单令牌也必须落
+  `$lib.storage`；模块级变量不跨 run。
+- 登录失败后宿主清空答案并自动换图；插件别复用已消费的 key。
+- 旧宿主不认 `captcha` → 回退 `$lib.ui.showInputDialog({ image })`；后台续登（无表单）仍走 `$lib.ui`。
+- **reCAPTCHA / hCaptcha token 不是本协议**：它要浏览器执行 JS 生成，纯 HTTP 拿不到，
+  这类站只能 Cookie 登录（见 `pitfalls.md`「登录强制人机验证」）。
 
 ## 插件元数据头
 
@@ -855,8 +1184,12 @@ type PaginationMeta = PagePagination | CursorPagination
 // author: lingshu
 // description: B站热门视频列表与详情
 // sourceUrl: https://www.bilibili.com/v/popular
-// tags: video,hot
+// categories: video
+// tags: hot,bilibili
+// languages: zh-Hans
+// contentRating: safe
+// minRuntimeVersion: 1.6.0
 // ==EndPlugin==
 ```
 
-`id` / `name` / `version` 为必填，缺失会导致加载失败。
+`id` / `name` / `version` 为必填，缺失会导致加载失败。`categories` / `languages` / `contentRating` / `minRuntimeVersion` 是分发清单的必填元数据（见 `manifest.md`），`tags` 为自由标签。

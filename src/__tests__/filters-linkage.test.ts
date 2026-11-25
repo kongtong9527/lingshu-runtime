@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CategoryGroup } from '../types.js'
-import { linkedItemsFor, validateListingFilters } from '../filters-linkage.js'
+import { isVisibleForParent, linkedItemsFor, validateListingFilters } from '../filters-linkage.js'
 
 // 联动静态校验回归锁（Q12 矩阵）：5 类 error + 覆盖不全 warn。
 function group(patch: Partial<CategoryGroup> & { name: string; key: string }): CategoryGroup {
@@ -111,5 +111,26 @@ describe('linkedItemsFor', () => {
     expect(linkedItemsFor(child, 'video')).toBeNull()
     expect(linkedItemsFor(child, '')).toBeNull()
     expect(linkedItemsFor(child, 'album')).toEqual([{ id: 'a', name: '图集档' }])
+  })
+})
+
+describe('isVisibleForParent', () => {
+  it('无边/无 visibleWhen 恒显', () => {
+    expect(isVisibleForParent(group({ name: '独立', key: 'x' }), 'album')).toBe(true)
+    expect(isVisibleForParent(group({ name: '子', key: 'y', dependsOn: 'type' }), 'album')).toBe(true)
+  })
+
+  it('visibleWhen.equals 命中才显（数组判包含、父空值只命中空串）', () => {
+    const child = group({
+      name: '标签', key: 'tag', dependsOn: 'c',
+      visibleWhen: { equals: ['', 'doujin'] },
+    })
+    expect(isVisibleForParent(child, 'doujin')).toBe(true)
+    expect(isVisibleForParent(child, '')).toBe(true)
+    expect(isVisibleForParent(child, 'doujin_chinese')).toBe(false)
+
+    const single = group({ name: '排序', key: 's', dependsOn: 'type', visibleWhen: { equals: 'album' } })
+    expect(isVisibleForParent(single, 'album')).toBe(true)
+    expect(isVisibleForParent(single, 'video')).toBe(false)
   })
 })

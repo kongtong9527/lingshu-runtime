@@ -28,10 +28,11 @@ module.exports = {
   id: 'demo',
   name: '演示插件',
   version: '1.0.0',
-  async fetchList() {
+  async fetchList(entry) {
     return [{ id: '1', title: 't', url: 'https://example.com/1' }]
   },
-  async fetchDetail(url) {
+  async fetchDetail(entry) {
+    const url = entry.url
     return {
       title: 't',
       sourceName: 'demo',
@@ -83,18 +84,19 @@ module.exports = {
   id: 'lib',
   name: '用库插件',
   version: '0.1.0',
-  async fetchList() {
+  async fetchList(entry) {
     var $ = $lib.cheerio.load('<h1>标题</h1>')
     return { items: [{ id: '1', title: $('h1').text(), url: 'https://x/1' }] }
   },
-  async fetchDetail(url) {
+  async fetchDetail(entry) {
+    const url = entry.url
     return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] }
   },
 }
 `
     const file = track(writePlugin(code))
     const loaded = loadPlugin(file)
-    const list = await loaded.plugin.fetchList()
+    const list = await loaded.plugin.fetchList({})
     expect(list.items[0].title).toBe('标题')
   })
 
@@ -106,8 +108,8 @@ module.exports = {
 // ==EndPlugin==
 
 module.exports = {
-  async fetchList() { return [] },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return [] },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `
     const file = track(writePlugin(code))
@@ -129,8 +131,8 @@ module.exports = {
   id: 'export-id',
   name: 'export-name',
   version: '9.9.9',
-  async fetchList() { return [] },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return [] },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `
     const file = track(writePlugin(code))
@@ -142,7 +144,7 @@ module.exports = {
 
   it('缺少 ==Plugin== 头时抛错', () => {
     const file = track(
-      writePlugin('module.exports = { fetchList() { return [] } }\n'),
+      writePlugin('module.exports = { fetchList(entry) { return [] } }\n'),
     )
     expect(() => loadPlugin(file)).toThrow(/缺少.*元数据头/)
   })
@@ -157,8 +159,8 @@ module.exports = {
   id: 'x',
   name: '无ID',
   version: '1.0.0',
-  async fetchList() { return [] },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return [] },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `
     const file = track(writePlugin(code))
@@ -175,8 +177,8 @@ module.exports = {
   id: 'noname',
   name: 'x',
   version: '1.0.0',
-  async fetchList() { return [] },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return [] },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `
     const file = track(writePlugin(code))
@@ -193,8 +195,8 @@ module.exports = {
   id: 'noversion',
   name: '无版本',
   version: '1.0.0',
-  async fetchList() { return [] },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchList(entry) { return [] },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `
     const file = track(writePlugin(code))
@@ -212,7 +214,7 @@ module.exports = {
   id: 'nolist',
   name: '无列表',
   version: '1.0.0',
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `
     const file = track(writePlugin(code))
@@ -230,7 +232,7 @@ module.exports = {
   id: 'nodetail',
   name: '无详情',
   version: '1.0.0',
-  async fetchList() { return [] },
+  async fetchList(entry) { return [] },
 }
 `
     const file = track(writePlugin(code))
@@ -256,17 +258,17 @@ module.exports = {
 // version: 1.0.0
 // ==EndPlugin==
 module.exports = {
-  async fetchList() {
+  async fetchList(entry) {
     var r = await $lib.http.get('https://fixture.test/x')
     var $ = $lib.cheerio.load(r.body)
     return { items: [{ id: '1', title: $('t').text(), url: 'u' }] }
   },
-  async fetchDetail(url) { return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
+  async fetchDetail(entry) { const url = entry.url; return { title: 't', sourceName: 's', sourceUrl: url, blocks: [] } },
 }
 `
     const file = track(writePlugin(code))
     const loaded = loadPlugin(file, sandbox)
-    const list = await loaded.plugin.fetchList()
+    const list = await loaded.plugin.fetchList({})
     expect(calledUrl).toBe('https://fixture.test/x')
     expect(list.items[0].title).toBe('FIXED')
   })

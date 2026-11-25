@@ -16,7 +16,8 @@ const SCHEMA = 'contracts/card-dsl.schema.json'
 // 布局无关：母仓 `runtime/src/types.ts` ↔ 公开 runtime 仓 `src/types.ts`；iOS 腿只在母仓/ios 仓存在
 const TYPES = resolveLayout(PATHS.types) ?? PATHS.types[0]
 const CARD_MODELS = resolveLayout(PATHS.cardModels)
-const LINGSHU_MODELS = resolveLayout(PATHS.lingshuModels)
+const LINGSHU_MODELS = PATHS.lingshuModels.map((rel) => resolveLayout([rel])).filter(Boolean)
+const LINGSHU_MODELS_KEY = '<lingshu-models>'
 
 /** 十个已知节点类型（与 schema/CardNode 判别值一致） */
 const NODE_TYPES = ['stack', 'text', 'image', 'avatar', 'grid', 'pill', 'actionBar', 'spacer', 'divider', 'date']
@@ -47,19 +48,19 @@ const CONTAINERS = [
   { id: 'PillStyle（双态单态样式）', schema: '#/$defs/PillStyle', ts: { type: 'PillStyle' }, swift: { file: CARD_MODELS, struct: 'PillStyle' } },
   { id: 'InvokeCall（通用调用）', schema: '#/$defs/InvokeCall', ts: { type: 'InvokeCall' }, swift: { file: CARD_MODELS, struct: 'InvokeCall' } },
   { id: 'InvokeEffect（写侧翻转）', schema: '#/$defs/InvokeEffect', ts: { union: 'InvokeEffect' }, swift: { file: CARD_MODELS, struct: 'InvokeEffect' } },
-  { id: 'ImageTransport（图片传输）', schema: '#/$defs/ImageTransport', ts: { type: 'ImageTransport' }, swift: { file: LINGSHU_MODELS, struct: 'ImageTransport' } },
-  { id: 'ImageEncryption（图片解密）', schema: '#/$defs/ImageEncryption', ts: { type: 'ImageEncryption' }, swift: { file: LINGSHU_MODELS, struct: 'ImageEncryption' } },
+  { id: 'ImageTransport（图片传输）', schema: '#/$defs/ImageTransport', ts: { type: 'ImageTransport' }, swift: { file: LINGSHU_MODELS_KEY,struct: 'ImageTransport' } },
+  { id: 'ImageEncryption（图片解密）', schema: '#/$defs/ImageEncryption', ts: { type: 'ImageEncryption' }, swift: { file: LINGSHU_MODELS_KEY,struct: 'ImageEncryption' } },
 
   // 卡片跳转目标链路：三端都是联合，按「全部支字段并集」比；判别键 `action` 是 Swift 侧隐式的
   { id: 'CardTarget（节点 target）', schema: '#/$defs/CardTarget', ts: { union: 'CardTarget' }, swift: { file: CARD_MODELS, unionOfEnum: 'CardTarget', resolve: ['PageJumpTarget'] }, implicitSwift: ['action'] },
-  { id: 'PageJumpTarget（跳转目标）', schema: '#/$defs/PageJumpTarget', ts: { union: 'PageJumpTarget' }, swift: { file: LINGSHU_MODELS, unionOfEnum: 'PageJumpTarget' }, implicitSwift: ['action'] },
+  { id: 'PageJumpTarget（跳转目标）', schema: '#/$defs/PageJumpTarget', ts: { union: 'PageJumpTarget' }, swift: { file: LINGSHU_MODELS_KEY,unionOfEnum: 'PageJumpTarget' }, implicitSwift: ['action'] },
 
   // 筛选组（卡片跳转目标可携带落地页筛选栏）
-  { id: 'CategoryGroup（筛选组）', schema: '#/$defs/CategoryGroup', ts: { type: 'CategoryGroup' }, swift: { file: LINGSHU_MODELS, struct: 'CategoryGroup' } },
-  { id: 'CategoryNode（筛选叶子）', schema: '#/$defs/CategoryNode', ts: { type: 'CategoryNode' }, swift: { file: LINGSHU_MODELS, struct: 'CategoryNode' } },
-  { id: 'CategorySection（分节）', schema: '#/$defs/CategorySection', ts: { type: 'CategorySection' }, swift: { file: LINGSHU_MODELS, struct: 'CategorySection' } },
-  { id: 'CategoryVisibleCondition（可见条件）', schema: '#/$defs/CategoryVisibleCondition', ts: { type: 'CategoryVisibleCondition' }, swift: { file: LINGSHU_MODELS, struct: 'CategoryVisibleCondition' } },
-  { id: 'SortDefaultValue（sort 默认方向）', schema: '#/$defs/SortDefaultValue', ts: { type: 'SortDefaultValue' }, swift: { file: LINGSHU_MODELS, struct: 'SortDefaultValue' } },
+  { id: 'CategoryGroup（筛选组）', schema: '#/$defs/CategoryGroup', ts: { type: 'CategoryGroup' }, swift: { file: LINGSHU_MODELS_KEY,struct: 'CategoryGroup' } },
+  { id: 'CategoryNode（筛选叶子）', schema: '#/$defs/CategoryNode', ts: { type: 'CategoryNode' }, swift: { file: LINGSHU_MODELS_KEY,struct: 'CategoryNode' } },
+  { id: 'CategorySection（分节）', schema: '#/$defs/CategorySection', ts: { type: 'CategorySection' }, swift: { file: LINGSHU_MODELS_KEY,struct: 'CategorySection' } },
+  { id: 'CategoryVisibleCondition（可见条件）', schema: '#/$defs/CategoryVisibleCondition', ts: { type: 'CategoryVisibleCondition' }, swift: { file: LINGSHU_MODELS_KEY,struct: 'CategoryVisibleCondition' } },
+  { id: 'SortDefaultValue（sort 默认方向）', schema: '#/$defs/SortDefaultValue', ts: { type: 'SortDefaultValue' }, swift: { file: LINGSHU_MODELS_KEY,struct: 'SortDefaultValue' } },
 ]
 
 function cap(s) { return s[0].toUpperCase() + s.slice(1) }
@@ -132,12 +133,17 @@ export function runFieldSetGate() {
   const schema = readJSON(SCHEMA)
   const typesText = readText(TYPES)
   const tsParsed = typesText ? parseTypescript(TYPES) : null
-  const swiftFiles = [CARD_MODELS, LINGSHU_MODELS].filter(Boolean)
+  const swiftFiles = [CARD_MODELS, ...LINGSHU_MODELS].filter(Boolean)
   const parsedByFile = new Map()
   for (const f of swiftFiles) {
     const t = readText(f)
     parsedByFile.set(f, t ? parseSwift(t) : null)
   }
+  // 内容模型已按领域拆分到多个文件；字段门按「全部模型文件合并后的类型集合」比对。
+  parsedByFile.set(
+    LINGSHU_MODELS_KEY,
+    LINGSHU_MODELS.length ? parseSwift(LINGSHU_MODELS.map((f) => readText(f) ?? '').join('\n')) : null
+  )
   const cardModelsText = CARD_MODELS ? readText(CARD_MODELS) : null
 
   report.pass('schema 载入', `${Object.keys(schema.$defs).length} 个 $defs（${SCHEMA}）`)
@@ -184,7 +190,11 @@ export function runFieldSetGate() {
 
     // Swift 腿
     if (!cardModelsText) continue
-    const swiftFile = resolveLayout(layoutCandidates(c.swift.file))
+    // `LINGSHU_MODELS_KEY` 是多文件合并后的伪文件名（不是一个真实路径）：
+    // 直接复用已合并的解析结果，不能再走 resolveLayout（否则永远解析不到而静默跳过）。
+    const swiftFile = c.swift.file === LINGSHU_MODELS_KEY
+      ? LINGSHU_MODELS_KEY
+      : resolveLayout(layoutCandidates(c.swift.file))
     if (!swiftFile) {
       report.note(`${c.id} · 缺 ${c.swift.file} → 跳过该容器的 Swift 腿`)
       continue
@@ -203,7 +213,7 @@ export function runFieldSetGate() {
   const cardNodeKeys = parsedByFile.get(CARD_MODELS)?.enums.get('CardNode')
   if (cardModelsText) {
     const enumStart = cardModelsText.indexOf('indirect enum CardNode')
-    const keysBlock = enumStart < 0 ? null : /private enum CodingKeys: String, CodingKey \{([\s\S]*?)\n    \}/.exec(cardModelsText.slice(enumStart))
+    const keysBlock = enumStart < 0 ? null : /(?:private )?enum CodingKeys: String, CodingKey \{([\s\S]*?)\n    \}/.exec(cardModelsText.slice(enumStart))
     if (!keysBlock) {
       report.fail('CardNode.CodingKeys 可解析', '未在 CardNode 声明体内找到 CodingKeys 块')
     } else {

@@ -51,11 +51,32 @@ export function layoutCandidates(declared) {
 /** 常用落点（母仓优先；公开仓为仓根形态） */
 export const PATHS = {
   types: ['runtime/src/types.ts', 'src/types.ts'],
-  cardModels: ['ios/Lingshu/Models/CardModels.swift'],
-  lingshuModels: ['ios/Lingshu/Models/LingshuModels.swift'],
+  // 卡片 DSL 整簇已下沉 `ios/LingshuCore`（纯值 + 纯解码，宿主与测试共用）；
+  // 母仓优先取 Core 路径，旧 app 路径留给尚未跟随下沉的公开快照布局。
+  cardModels: [
+    'ios/LingshuCore/Sources/LingshuCore/CardModels.swift',
+    'ios/Lingshu/Models/CardModels.swift',
+  ],
+  lingshuModels: [
+    'ios/LingshuCore/Sources/LingshuCore/JSONValue.swift',
+    'ios/LingshuCore/Sources/LingshuCore/PageJumpTarget.swift',
+    'ios/LingshuCore/Sources/LingshuCore/ImageTransportModels.swift',
+    'ios/LingshuCore/Sources/LingshuCore/CategoryFilterModels.swift',
+    'ios/Lingshu/Models/JSONValue.swift',
+    'ios/Lingshu/Models/ListModels.swift',
+    'ios/Lingshu/Models/PageEntryModels.swift',
+    'ios/Lingshu/Models/ContentListingModels.swift',
+    'ios/Lingshu/Models/SettingsModels.swift',
+    'ios/Lingshu/Models/AccountModels.swift',
+    'ios/Lingshu/Models/UIModels.swift',
+    'ios/Lingshu/Models/PluginMetadataModels.swift',
+  ],
   sandboxDist: ['runtime/dist/sandbox.js', 'dist/sandbox.js'],
   cardDslDist: ['runtime/dist/card-dsl.js', 'dist/card-dsl.js'],
   runEngine: ['ios/Lingshu/Runtime/RunEngine.swift'],
+  runEngineLib: ['ios/Lingshu/Runtime/RunEngine+Lib.swift'],
+  pluginInvoker: ['ios/Lingshu/Runtime/PluginInvoker.swift'],
+  pageEntryObjectBuilder: ['ios/Lingshu/Runtime/PageEntryObjectBuilder.swift'],
   libLoader: ['runtime/src/lib-loader.ts', 'src/lib-loader.ts'],
   runtimePackage: ['runtime/package.json', 'package.json'],
   pluginRuntimeContract: ['ios/Lingshu/Runtime/PluginRuntimeContract.swift'],
@@ -289,7 +310,7 @@ export function parseSwift(text) {
   // struct 体：从 `struct X ... {` 到缩进归零的 `}`
   const structRe = /^(\s*)(?:public\s+|internal\s+)?struct\s+(\w+)/
   const enumRe = /^(\s*)(?:public\s+|internal\s+)?(?:indirect\s+)?enum\s+([\w.]+)/
-  const caseRe = /^\s*case\s+(\w+)\(([^)]*)\)/
+  const caseRe = /^\s*case\s+(\w+)\s*\(/
   /** 体结束判据：缩进不深于声明行的 `}`（顶层 = 列 0；嵌套 struct 也认） */
   const closesAt = (line, indent) => {
     const m = /^(\s*)\}/.exec(line)
@@ -310,7 +331,9 @@ export function parseSwift(text) {
       for (const line of body) {
         // 只要**存储属性**：let/var 声明且同行不带 `{`（带 `{` 的是计算属性，如 `var id: String { key }`、`var isEmpty: Bool { … }`）
         if (line.includes('{')) continue
-        const fm = /^\s*(?:private\s+|fileprivate\s+)?(?:let|var)\s+(\w+)\s*:/.exec(line)
+        // 访问级可能是 public（模型已下沉 LingshuCore，跨模块必须公开），也可能是
+        // internal / private / fileprivate / package——统一跳过前缀再取字段名。
+        const fm = /^\s*(?:(?:public|internal|private|fileprivate|package)\s+)*(?:let|var)\s+(\w+)\s*:/.exec(line)
         if (fm) fields.add(fm[1])
       }
       structs.set(name, fields)
@@ -322,16 +345,29 @@ export function parseSwift(text) {
         if (j > i && closesAt(lines[j], indent)) break
         const cm = caseRe.exec(lines[j])
         if (cm) {
+          // 关联值可以跨多行（Swift 格式化/长 case 常见）；把括号配平后再按逗号切。
+          let decl = lines[j]
+          let depth = (decl.match(/\(/g) || []).length - (decl.match(/\)/g) || []).length
+          let k = j
+          while (depth > 0 && k + 1 < lines.length) {
+            k += 1
+            decl += " " + lines[k].trim()
+            depth += (lines[k].match(/\(/g) || []).length - (lines[k].match(/\)/g) || []).length
+          }
+          const open = decl.indexOf('(')
+          const close = decl.lastIndexOf(')')
+          const args = close > open ? decl.slice(open + 1, close) : ''
           // 关联值有标签才是字段名（`case jump(PageJumpTarget)` 这种无标签的是**类型引用**）
           const labels = new Set()
           const refs = []
-          for (const part of cm[2].split(',')) {
+          for (const part of args.split(',')) {
             const t = part.trim()
             if (!t) continue
             if (t.includes(':')) labels.add(t.split(':')[0].trim())
             else refs.push(t.replace(/[?\[\]]/g, ''))
           }
           cases.set(cm[1], { labels, refs })
+          j = k
         }
       }
       if (cases.size) enums.set(name, cases)

@@ -21,8 +21,8 @@ export interface CardValidation {
   imageCount: number
 }
 
-/** image.aspect 合法枚举（缺省/非法一律回退 16:9，与 iOS/DevConsole 同口径） */
-const ASPECT_ENUM = new Set(['16:9', '4:3', '3:4', '2:3', '1:1', 'circle'])
+/** image.aspect 合法枚举（缺省/非法一律回退 16:9；`'auto'` = 插件让渡盒比，宿主先按 16:9 出盒） */
+const ASPECT_ENUM = new Set(['16:9', '4:3', '3:4', '2:3', '1:1', 'circle', 'auto'])
 
 /**
  * 已知节点类型（Card DSL v1）。

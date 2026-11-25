@@ -40,7 +40,7 @@
 | `AGENTS.md` | Host-side engineering notes: sandbox semantics, action dispatch, fixture modes, red lines |
 
 This repository is one of several published snapshots of the same project (runtime, web dev console,
-sample plugins, iOS host). See [Related repositories](#related-repositories).
+sample plugins, iOS release page). See [Related repositories](#related-repositories).
 
 ## Requirements
 
@@ -147,7 +147,7 @@ node dist/index.js run example-plugin detail https://example.com/post/1 \
 | `--page <n>` / `--cursor <token>` | Paging for `list` / `search` / `tags` |
 | `--category <filter>` | Filter combination string, e.g. `region=cn&type=hot` |
 | `--url <url>` | Page channel for `list`; explore-page id for `explore` |
-| `--channel <id>` | Listing channel identifier, passed through to the plugin as `PluginContext.channel` |
+| `--channel <id>` | Listing channel identifier, passed through to the plugin as `PageEntry.channel` |
 | `--fixture <path>` | Local snapshot (file or directory) |
 | `--settings <json>` | User preferences injected as `$lib.settings` |
 | `--inputs <json>` | Login form inputs (`login`) |
@@ -233,10 +233,10 @@ not a CLA.
 | --- | --- |
 | [`kongtong9527/lingshu-devconsole`](https://github.com/kongtong9527/lingshu-devconsole) | Web dev console: visual plugin runs, request tracing, preview and playback diagnostics |
 | [`kongtong9527/lingshu-plugins`](https://github.com/kongtong9527/lingshu-plugins) | Small set of documentation-grade sample plugins plus a manifest |
-| `lingshu-ios` | SwiftUI + JavaScriptCore host that runs the same `.plugin.js` files on device (source not published yet) |
+| [`kongtong9527/Lingshu-releases`](https://github.com/kongtong9527/Lingshu-releases) | iOS release page: unsigned IPAs for self-signing (host source not published yet) |
 
 Each repository is an independent snapshot with its own license; none of them contains content sources.
 
 ---
 
-Snapshot: `2026-10-20` · snapshot tag `v0.1.20`
+Snapshot: `2026-11-25` · snapshot tag `v0.1.398`

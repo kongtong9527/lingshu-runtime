@@ -123,16 +123,16 @@ if (fs.existsSync(cliSrc)) {
   const m = src.match(/action: ([a-z/-]+)；/)
   if (m) {
     const cliActions = m[1].split('/')
-    const skill = read('SKILL.md')
+    const cliDoc = read('references/cli.md')
     const documented = new Set(
-      [...skill.matchAll(/^\| `([a-z-]+)` \|/gm)].map((x) => x[1]),
+      [...cliDoc.matchAll(/^\| `([a-z-]+)` \|/gm)].map((x) => x[1]),
     )
     const missing = cliActions.filter((a) => !documented.has(a))
-    if (missing.length) errors.push(`阶段 3 命令表缺 action：${missing.join(', ')}`)
-    checks.push({ name: `CLI 动作 ${cliActions.length} 个全部覆盖`, ok: missing.length === 0 })
+    if (missing.length) errors.push(`references/cli.md 动作表缺 action：${missing.join(', ')}`)
+    checks.push({ name: `CLI 动作 ${cliActions.length} 个全部覆盖（cli.md）`, ok: missing.length === 0 })
   }
   if (!read('SKILL.md').includes('lingshu listings')) {
-    errors.push('阶段 3 未提 `lingshu listings`（目录页校验的官方命令）')
+    errors.push('SKILL.md 未提 `lingshu listings`（目录页校验的官方命令）')
   }
 } else {
   warnings.push('未找到 runtime 源码（npm 安装布局），跳过 CLI 覆盖检查')
