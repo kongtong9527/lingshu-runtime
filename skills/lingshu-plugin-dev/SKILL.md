@@ -22,7 +22,7 @@ cd <任意空目录>
 lingshu init <plugin-id>           # 生成 <id>.plugin.js + _fixtures/<id>/
 ```
 
-1. 填 `// ==Plugin==` 元数据头（`sourceUrl` 填站点公开地址）。
+1. 填 `// ==Plugin==` 元数据头（`sourceUrl` 填站点公开地址；`description` 写站点与内容的总体介绍、不写实现；`tags` 默认使用中文，详见 [`manifest.md`](references/manifest.md)）。
 2. 实现 `fetchList(entry)` → `ListResult` 与 `fetchDetail(entry)` → `ArticleDetail`；需要分类/搜索/阅读/播放时再补可选导出。
 3. 用 fixture 离线跑通，再打在线回归：
 
@@ -75,6 +75,7 @@ lingshu run <id> list --dir . --fixture _fixtures/<id>/list.html
 
 ### 契约红线
 
+- **插件头 `description` 是对插件与网站的总体描述**：一句话面向用户说明站点与内容；**禁止出现插件开发或代码相关内容**（抓取方式、接口/加密、入口实现、播放链路等，如「走 JSON API」「AES 解密」「直链 m3u8」）。
 - **封面缺失用站点自带占位图**，别留空也别自造；空 URL 在 iOS 是常驻 spinner。
 - **列表要「看见」时间/数量必须进角标**：`publishTime` / `metadata.itemCount` 只是数据字段，宿主瀑布流不渲染。
 - **阅读页 `pages` 取原图链**，不是 `img` 缩略图；取错不报错、只是投糊图。`gallery` 同规矩：无阅读通道时必须给原图链。

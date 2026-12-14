@@ -3,10 +3,10 @@
 // name: 插件显示名称
 // version: 1.0.0
 // author: your-name
-// description: 一句话描述插件做什么
+// description: 一句话描述站点与内容（不写实现细节）
 // sourceUrl: https://example.com
 // categories: video
-// tags: tag1,tag2
+// tags: 标签1,标签2
 // languages: zh-Hans
 // contentRating: safe
 // minRuntimeVersion: 1.7.0

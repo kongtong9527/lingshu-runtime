@@ -1185,11 +1185,11 @@ async function login(inputs) {
 // description: B站热门视频列表与详情
 // sourceUrl: https://www.bilibili.com/v/popular
 // categories: video
-// tags: hot,bilibili
+// tags: 热门,B站
 // languages: zh-Hans
 // contentRating: safe
 // minRuntimeVersion: 1.6.0
 // ==EndPlugin==
 ```
 
-`id` / `name` / `version` 为必填，缺失会导致加载失败。`categories` / `languages` / `contentRating` / `minRuntimeVersion` 是分发清单的必填元数据（见 `manifest.md`），`tags` 为自由标签。
+`id` / `name` / `version` 为必填，缺失会导致加载失败。`categories` / `languages` / `contentRating` / `minRuntimeVersion` 是分发清单的必填元数据（见 `manifest.md`），`tags` 为自由标签（默认使用中文）。

@@ -24,7 +24,7 @@ lingshu manifest --dir lingshu-plugins --check   # CI 用：任一条目与插�
       "description": "一句话描述插件做什么",
       "sourceUrl": "https://example.com",
       "categories": ["video"],
-      "tags": ["hot", "zh"],
+      "tags": ["热门", "国创"],
       "languages": ["zh-Hans"],
       "contentRating": "safe",
       "minRuntimeVersion": "1.6.0"
@@ -44,7 +44,7 @@ lingshu manifest --dir lingshu-plugins --check   # CI 用：任一条目与插�
 // description: 一句话描述插件做什么
 // sourceUrl: https://example.com
 // categories: video
-// tags: hot,zh
+// tags: 热门,国创
 // languages: zh-Hans
 // contentRating: safe
 // minRuntimeVersion: 1.6.0
@@ -59,10 +59,10 @@ lingshu manifest --dir lingshu-plugins --check   # CI 用：任一条目与插�
 | `name` | 是 | 宿主 UI 显示名 |
 | `version` | 是 | 类 semver 版本串。宿主靠它判断“有更新可装” |
 | `author` | 是 | 作者或维护者名 |
-| `description` | 是 | 一句话描述。必须与插件头 `// description:` 逐字一致 |
+| `description` | 是 | 一句话站点/内容总体介绍（面向用户），**禁止写抓取方式、接口/加密等开发或代码内容**。必须与插件头 `// description:` 逐字一致 |
 | `sourceUrl` | 是 | 插件读取的站点（公开 URL） |
 | `categories` | 是 | **受控内容分类**，非空数组：`video` / `comic` / `novel` / `image` / `audio` / `news` / `live` / `code`。只表达内容形态，不要放 `search`/`reading` 这类能力词 |
-| `tags` | 否 | **自由标签**数组（站点特征/题材/地区，如 `manga`、`jav`、`vip`）。不要重复 `categories` 或 `contentRating` |
+| `tags` | 否 | **自由标签**数组（站点特征/题材/地区）。**默认使用中文**（如 `日漫`、`里番`、`会员`，专有缩写或站点通行词除外）；不要带前导 `#`，也不要重复 `categories` 或 `contentRating` |
 | `languages` | 是 | 语言数组（BCP-47），第一项为主语言：`zh-Hans`、`zh-Hant`、`en`、`ja`、`ko`… |
 | `contentRating` | 是 | 内容分级：`safe`（全年龄）/ `suggestive`（轻度）/ `adult`（成人）。公开示例仓只收 `safe` |
 | `minRuntimeVersion` | 是 | 能跑本插件的最低**运行时契约版本**（不是 App 版本，也不是 npm 包版本；查 `lingshu-runtime` 包的 `contracts/lib-api.json` 的 `contractVersion`）。宿主实现版本 ≥ 声明值才允许安装 |

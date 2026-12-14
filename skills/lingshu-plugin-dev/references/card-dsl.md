@@ -44,7 +44,7 @@ type CardTarget =
 type CardColor = string | { light: string; dark: string }
 ```
 
-字符串为 `6/8 位 Hex`（`#RRGGBB[#AA]`）、`rgba()`，或语义名（`$textPrimary/$textSecondary/$textTertiary/$accent/$surface/$separator`，宿主映射深浅）。推荐语义名 + `{light,dark}` 双写固定品牌色（如分类角标金、时间 pill 粉）。
+字符串为 `6/8 位 Hex`（`#RRGGBB[#AA]`）、`rgba()`，或语义名（`$textPrimary/$textSecondary/$textTertiary/$accent/$surface/$separator`，宿主映射深浅）。推荐语义名 + `{light,dark}` 双写固定品牌色（如分类角标金、时间 pill 粉）。其中 `$surface` 是宿主的主题雾玻璃（随主题色预混，非固定实色）：卡片根继续用它即可，**不要**为了“透明一点”另写半透明白/黑 hex——那会绕开主题色与无障碍回退。
 
 ## 格式化值（数字宿主格式化）
 
