@@ -64,6 +64,22 @@ function isPluginFileUrl(raw) {
   return raw.endsWith('.plugin.js')
 }
 
+function isValidIsoDate(raw) {
+  if (typeof raw !== 'string') return false
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
+  if (!match) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
 /** 从 TS 接口声明里抽字段名（`name: type` / `name?: type`）。 */
 function tsInterfaceFields(source, name) {
   const re = new RegExp(`export interface ${name}(?:\\s+extends\\s+[^\\{]+)?\\s*\\{([\\s\\S]*?)\\n\\}`)
@@ -147,6 +163,9 @@ export function runManifestGate() {
     if (entry.minRuntimeVersion && !/^\d+\.\d+\.\d+$/.test(entry.minRuntimeVersion)) {
       report.fail(`${entry.id}: minRuntimeVersion`, `应形如 1.6.0，实际 ${entry.minRuntimeVersion}`)
     }
+    if (!entry.updatedAt || !isValidIsoDate(entry.updatedAt)) {
+      report.fail(`${entry.id}: updatedAt`, `必须是合法 YYYY-MM-DD 日期，实际 ${JSON.stringify(entry.updatedAt)}`)
+    }
     if (entry.iconUrl && !isHttpUrl(entry.iconUrl)) {
       report.fail(`${entry.id}: iconUrl`, `必须是绝对 http(s) URL，实际 ${entry.iconUrl}`)
     }
@@ -175,7 +194,7 @@ export function runManifestGate() {
       }
     }
 
-    const scalarFields = ['id', 'name', 'version', 'author', 'description', 'sourceUrl', 'contentRating', 'minRuntimeVersion', 'iconUrl']
+    const scalarFields = ['id', 'name', 'version', 'updatedAt', 'author', 'description', 'sourceUrl', 'contentRating', 'minRuntimeVersion', 'iconUrl']
     const listFields = ['categories', 'tags', 'languages']
     const mismatches = []
     for (const field of scalarFields) {

@@ -5,7 +5,7 @@ export { executeRun, findPluginFile, resolvePluginDir } from './commands/run.js'
 export type { RunOptions } from './commands/run.js'
 export { loadPlugin } from './plugin-loader.js'
 export type { LoadedPlugin } from './plugin-loader.js'
-export { parsePluginMeta, PLUGIN_CATEGORIES, PLUGIN_CONTENT_RATINGS } from './types.js'
+export { parsePluginMeta, isValidPluginDate, PLUGIN_CATEGORIES, PLUGIN_CONTENT_RATINGS } from './types.js'
 export {
   buildPluginManifest,
   serializePluginManifest,

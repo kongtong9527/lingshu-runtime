@@ -2,6 +2,7 @@
 // id: your-plugin-id
 // name: 插件显示名称
 // version: 1.0.0
+// updatedAt: YYYY-MM-DD
 // author: your-name
 // description: 一句话描述站点与内容（不写实现细节）
 // sourceUrl: https://example.com

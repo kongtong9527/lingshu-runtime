@@ -47,6 +47,14 @@ export interface ScaffoldResult {
   fixtureDir: string
 }
 
+/** 返回本地 YYYY-MM-DD，供 init 脚手架填入 updatedAt。 */
+function formatLocalDate(date = new Date()): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 /**
  * 脚手架核心（可单测）：把模板复制为 `<id>.plugin.js` 并建好 `_fixtures/<id>/`。
  * 失败时抛错（由 CLI 入口统一转成 stderr + exit 1），成功返回落盘路径。
@@ -67,8 +75,10 @@ export function scaffoldPlugin(pluginId: string, options: ScaffoldOptions = {}):
     throw new Error(`已存在 ${pluginFile}（加 --force 覆盖）`)
   }
   const template = fs.readFileSync(templateFile, 'utf-8')
-  // 只替换元数据头的 id 行，其余 your-* 占位留给作者按站点填写
-  const code = template.replace('// id: your-plugin-id', `// id: ${pluginId}`)
+  // 替换元数据头的 id 与 updatedAt（当天日期），其余 your-* 占位留给作者按站点填写
+  const code = template
+    .replace('// id: your-plugin-id', `// id: ${pluginId}`)
+    .replace('// updatedAt: YYYY-MM-DD', `// updatedAt: ${formatLocalDate()}`)
   fs.mkdirSync(targetDir, { recursive: true })
   fs.writeFileSync(pluginFile, code, 'utf-8')
   const fixtureDir = path.join(targetDir, '_fixtures', pluginId)

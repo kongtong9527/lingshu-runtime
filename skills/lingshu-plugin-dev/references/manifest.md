@@ -20,6 +20,7 @@ lingshu manifest --dir lingshu-plugins --check   # CI 用：任一条目与插�
       "id": "my-site",
       "name": "示例站点",
       "version": "1.0.0",
+      "updatedAt": "2026-12-17",
       "author": "your-name",
       "description": "一句话描述插件做什么",
       "sourceUrl": "https://example.com",
@@ -40,6 +41,7 @@ lingshu manifest --dir lingshu-plugins --check   # CI 用：任一条目与插�
 // id: my-site
 // name: 示例站点
 // version: 1.0.0
+// updatedAt: 2026-12-17
 // author: your-name
 // description: 一句话描述插件做什么
 // sourceUrl: https://example.com
@@ -58,6 +60,7 @@ lingshu manifest --dir lingshu-plugins --check   # CI 用：任一条目与插�
 | `id` | 是 | 稳定插件标识。必须等于插件头 `// id:`，且文件名必须为 `<id>.plugin.js` |
 | `name` | 是 | 宿主 UI 显示名 |
 | `version` | 是 | 类 semver 版本串。宿主靠它判断“有更新可装” |
+| `updatedAt` | 是 | 插件最后更新日期，严格 `YYYY-MM-DD`（公历合法日期）。每次更新插件发版时同步修改 |
 | `author` | 是 | 作者或维护者名 |
 | `description` | 是 | 一句话站点/内容总体介绍（面向用户），**禁止写抓取方式、接口/加密等开发或代码内容**。必须与插件头 `// description:` 逐字一致 |
 | `sourceUrl` | 是 | 插件读取的站点（公开 URL） |
@@ -83,7 +86,7 @@ lingshu manifest --dir lingshu-plugins --check   # CI 用：任一条目与插�
 ## 一致性由工具保证
 
 1. `id`：`manifest` 条目 == 插件头 `// id:` == 文件名 `<id>.plugin.js`，且 `module.exports` 同样导出 `id`
-2. 其余字段（`name`/`version`/`author`/`description`/`sourceUrl`/`categories`/`tags`/`languages`/`contentRating`/`minRuntimeVersion`/`iconUrl`）：插件头 ↔ manifest **逐字段相等**
+2. 其余字段（`name`/`version`/`updatedAt`/`author`/`description`/`sourceUrl`/`categories`/`tags`/`languages`/`contentRating`/`minRuntimeVersion`/`iconUrl`）：插件头 ↔ manifest **逐字段相等**
 3. `fileUrl` 是唯一例外（manifest-only）；`lingshu manifest --write` 重新生成时按 `id` 保留旧值
 
 `lingshu test <id>` 校验插件头与方法签名；`lingshu manifest --check` 校验清单与插件头一致。两者都过再发。

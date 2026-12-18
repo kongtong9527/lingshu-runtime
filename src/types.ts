@@ -1239,6 +1239,25 @@ export const PLUGIN_CONTENT_RATINGS = ['safe', 'suggestive', 'adult'] as const
 
 export type PluginContentRating = (typeof PLUGIN_CONTENT_RATINGS)[number]
 
+const PLUGIN_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/** 校验严格 YYYY-MM-DD 且为真实公历日期（拒绝 2026-02-30 等溢出日期）。 */
+export function isValidPluginDate(raw: string): boolean {
+  if (typeof raw !== 'string') return false
+  const match = PLUGIN_DATE_RE.exec(raw)
+  if (!match) return false
+  const year = Number(match[1])
+  const month = Number(match[2])
+  const day = Number(match[3])
+  if (month < 1 || month > 12 || day < 1 || day > 31) return false
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  )
+}
+
 /**
  * 插件头 `// ==Plugin==` 元数据。**插件内容元数据的唯一手工事实源**——
  * `manifest.json` 由它生成，禁止两边各改一份（契约门 5 校验逐字段相等）。
@@ -1247,6 +1266,8 @@ export interface PluginMeta {
   id: string
   name: string
   version: string
+  /** 插件最后更新日期（YYYY-MM-DD）。 */
+  updatedAt?: string
   author?: string
   description?: string
   sourceUrl?: string
@@ -1315,6 +1336,7 @@ export function parsePluginMeta(code: string): PluginMeta | null {
     id,
     name,
     version,
+    updatedAt: meta['updatedAt'] || undefined,
     author: meta['author'] || undefined,
     description: meta['description'] || undefined,
     sourceUrl: meta['sourceUrl'] || undefined,

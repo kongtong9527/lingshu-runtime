@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import {
   PLUGIN_CATEGORIES,
   PLUGIN_CONTENT_RATINGS,
+  isValidPluginDate,
   parsePluginMeta,
   type PluginCategory,
   type PluginContentRating,
@@ -68,6 +69,13 @@ function validateHeaderFields(raw: Record<string, string>, at: string, errors: s
     if (raw[key] !== undefined) errors.push(`${at}: 插件头仍在使用旧字段 ${key} —— ${hint}`)
   }
 
+  const updatedAt = raw['updatedAt']
+  if (!updatedAt) {
+    errors.push(`${at}: 插件头缺少 updatedAt（更新日期，形如 2026-12-17）`)
+  } else if (!isValidPluginDate(updatedAt)) {
+    errors.push(`${at}: updatedAt 必须是合法 YYYY-MM-DD 日期，实际「${updatedAt}」`)
+  }
+
   const categories = splitList(raw['categories'])
   if (categories.length === 0) {
     errors.push(`${at}: 插件头缺少 categories（受控值：${PLUGIN_CATEGORIES.join('/')}）`)
@@ -112,6 +120,9 @@ function validateEntry(entry: PluginManifestEntry, at: string, errors: string[])
   if (!entry.id) errors.push(`${at}: 缺少 id`)
   if (!entry.name) errors.push(`${at}: 缺少 name`)
   if (!entry.version) errors.push(`${at}: 缺少 version`)
+  if (!entry.updatedAt || !isValidPluginDate(entry.updatedAt)) {
+    errors.push(`${at}: manifest 条目缺少或含非法 updatedAt（需 YYYY-MM-DD）`)
+  }
   if (!entry.description) errors.push(`${at}: 缺少 description（启动器行副标题/搜索都读它）`)
   if (!entry.categories?.length) errors.push(`${at}: manifest 条目缺少 categories`)
   if (!entry.languages?.length) errors.push(`${at}: manifest 条目缺少 languages`)
@@ -166,6 +177,7 @@ export function buildPluginManifest(
       id: meta.id,
       name: meta.name,
       version: meta.version,
+      ...(meta.updatedAt ? { updatedAt: meta.updatedAt } : {}),
       ...(meta.author ? { author: meta.author } : {}),
       ...(meta.description ? { description: meta.description } : {}),
       ...(meta.sourceUrl ? { sourceUrl: meta.sourceUrl } : {}),

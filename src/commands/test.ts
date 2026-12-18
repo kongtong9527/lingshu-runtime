@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { parsePluginMeta } from '../types.js'
+import { isValidPluginDate, parsePluginMeta } from '../types.js'
 import { resolvePluginDir, findPluginFile } from './run.js'
 
 /**
@@ -45,6 +45,10 @@ export async function testCommand(
     checks.push({ name: 'id', pass: !!meta.id })
     checks.push({ name: 'name', pass: !!meta.name })
     checks.push({ name: 'version', pass: !!meta.version })
+    checks.push({
+      name: 'updatedAt（合法 YYYY-MM-DD）',
+      pass: !!meta.updatedAt && isValidPluginDate(meta.updatedAt),
+    })
     checks.push({ name: 'description', pass: !!meta.description })
     checks.push({ name: 'sourceUrl', pass: !!meta.sourceUrl })
     checks.push({ name: 'categories（受控分类非空）', pass: !!meta.categories?.length })

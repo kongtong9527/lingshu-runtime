@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { scaffoldPlugin, PLUGIN_ID_RE, resolveTargetDir } from '../commands/init.js'
+import { parsePluginMeta, isValidPluginDate } from '../types.js'
 
 const dirs: string[] = []
 afterEach(() => {
@@ -41,6 +42,10 @@ describe('scaffoldPlugin（任意目录脚手架）', () => {
     expect(fs.existsSync(pluginFile)).toBe(true)
     const code = fs.readFileSync(pluginFile, 'utf-8')
     expect(code).toContain('// id: demo-site')
+    expect(code).not.toContain('// updatedAt: YYYY-MM-DD')
+    const meta = parsePluginMeta(code)
+    expect(meta?.updatedAt).toBeTruthy()
+    expect(isValidPluginDate(meta!.updatedAt!)).toBe(true)
     expect(code).toContain('fetchList')
     expect(code).toContain('fetchDetail')
     expect(fs.existsSync(fixtureDir)).toBe(true)

@@ -1181,6 +1181,7 @@ async function login(inputs) {
 // id: bilibili-hot
 // name: B站热门
 // version: 1.0.0
+// updatedAt: 2026-12-17
 // author: lingshu
 // description: B站热门视频列表与详情
 // sourceUrl: https://www.bilibili.com/v/popular
@@ -1192,4 +1193,4 @@ async function login(inputs) {
 // ==EndPlugin==
 ```
 
-`id` / `name` / `version` 为必填，缺失会导致加载失败。`categories` / `languages` / `contentRating` / `minRuntimeVersion` 是分发清单的必填元数据（见 `manifest.md`），`tags` 为自由标签（默认使用中文）。
+`id` / `name` / `version` 为必填，缺失会导致加载失败。`updatedAt`（`YYYY-MM-DD`）/ `categories` / `languages` / `contentRating` / `minRuntimeVersion` 是分发清单的必填元数据（见 `manifest.md`），`tags` 为自由标签（默认使用中文）。

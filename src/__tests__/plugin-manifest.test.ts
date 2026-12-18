@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { parsePluginMeta } from '../types.js'
+import { parsePluginMeta, isValidPluginDate } from '../types.js'
 import {
   buildPluginManifest,
   serializePluginManifest,
@@ -14,6 +14,7 @@ const HEADER = `// ==Plugin==
 // id: demo
 // name: 演示
 // version: 1.2.3
+// updatedAt: 2026-11-28
 // author: tester
 // description: 演示插件
 // sourceUrl: https://demo.test
@@ -40,9 +41,10 @@ afterEach(() => {
 })
 
 describe('parsePluginMeta', () => {
-  it('解析新字段（categories/tags/languages/contentRating/minRuntimeVersion/iconUrl）', () => {
+  it('解析新字段（updatedAt/categories/tags/languages/contentRating/minRuntimeVersion/iconUrl）', () => {
     const meta = parsePluginMeta(HEADER)!
     expect(meta.id).toBe('demo')
+    expect(meta.updatedAt).toBe('2026-11-28')
     expect(meta.categories).toEqual(['video', 'comic'])
     expect(meta.tags).toEqual(['hot', 'zh'])
     expect(meta.languages).toEqual(['zh-Hans', 'en'])
@@ -57,6 +59,21 @@ describe('parsePluginMeta', () => {
     const meta = parsePluginMeta(legacy)!
     expect(meta.languages).toEqual(['zh-Hant'])
     expect(meta.contentRating).toBe('adult')
+  })
+})
+
+describe('isValidPluginDate', () => {
+  it('接受真实公历 YYYY-MM-DD（含闰年 2 月 29 日）', () => {
+    expect(isValidPluginDate('2026-11-28')).toBe(true)
+    expect(isValidPluginDate('2024-02-29')).toBe(true)
+  })
+
+  it('拒绝非法格式或不存在的日历日期', () => {
+    expect(isValidPluginDate('2026-02-30')).toBe(false)
+    expect(isValidPluginDate('2025-02-29')).toBe(false)
+    expect(isValidPluginDate('2026-13-01')).toBe(false)
+    expect(isValidPluginDate('2026-1-5')).toBe(false)
+    expect(isValidPluginDate('2026-12-17T00:00:00Z')).toBe(false)
   })
 })
 
@@ -80,7 +97,20 @@ describe('buildPluginManifest', () => {
     expect(result.plugins).toHaveLength(1)
     expect(result.plugins[0]!.fileUrl).toBe('https://cdn.test/demo.plugin.js')
     expect(result.plugins[0]!.name).toBe('演示')
+    expect(result.plugins[0]!.updatedAt).toBe('2026-11-28')
     expect(result.plugins[0]!.categories).toEqual(['video', 'comic'])
+  })
+
+  it('拒绝缺失或非法的 updatedAt', () => {
+    const missingDir = makePluginDir({
+      'demo.plugin.js': HEADER.replace('// updatedAt: 2026-11-28\n', ''),
+    })
+    expect(buildPluginManifest(missingDir).errors.some(e => e.includes('缺少 updatedAt'))).toBe(true)
+
+    const invalidDir = makePluginDir({
+      'demo.plugin.js': HEADER.replace('// updatedAt: 2026-11-28', '// updatedAt: 2026-02-30'),
+    })
+    expect(buildPluginManifest(invalidDir).errors.some(e => e.includes('updatedAt 必须是合法 YYYY-MM-DD'))).toBe(true)
   })
 
   it('拒绝旧字段与缺失的受控字段', () => {

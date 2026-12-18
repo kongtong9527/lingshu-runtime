@@ -239,4 +239,4 @@ Each repository is an independent snapshot with its own license; none of them co
 
 ---
 
-Snapshot: `2026-12-14` · snapshot tag `v0.1.506`
+Snapshot: `2026-12-18` · snapshot tag `v0.1.521`
