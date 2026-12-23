@@ -668,6 +668,16 @@ export interface PlayUrlResult {
   referer?: string
   /** 多清晰度档位：url 为默认档；缺省 = 单档（兼容旧插件） */
   qualities?: VideoQuality[]
+  /** 可选字幕列表：宿主下载后按「插件 · 标签」挂载，支持 srt/ass/ssa/vtt */
+  subtitles?: PlaySubtitleItem[]
+}
+
+/** 插件提供的字幕条目。 */
+export interface PlaySubtitleItem {
+  /** 字幕文件 URL（.srt/.ass/.ssa/.vtt，可带时效签名） */
+  url: string
+  /** 展示名（缺省取 URL 末段文件名） */
+  label?: string
 }
 
 export interface CategoryNode {

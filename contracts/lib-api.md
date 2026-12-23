@@ -29,7 +29,7 @@
   | 号段 | 住哪 | 什么时候动 | 谁比它 |
   | --- | --- | --- | --- |
   | App 发行版 `0.1.x` | `ios/project.yml` 的 `MARKETING_VERSION` | 任何改动 `ios/` 的提交 | 用户看「我装的是哪版」 |
-  | **契约版本** `1.7.x` | 本目录 `lib-api.json` 的 `contractVersion` | **只随宿主 ↔ 插件接口变更**（`$lib` 注入面：方法/参数/返回语义/屏蔽全局/库注册表；**页面入口签名**：/ /；**宿主消费的数据模型**：`ListResult.redirect`、账号验证码接口、chapter 块 `next`/`subtitle`/`badges`、`ReadingPage`/gallery 块 `pagination`） | 插件 `minRuntimeVersion`；iOS 宿主如实声明 |
+  | **契约版本** `1.8.x` | 本目录 `lib-api.json` 的 `contractVersion` | **只随宿主 ↔ 插件接口变更**（`$lib` 注入面：方法/参数/返回语义/屏蔽全局/库注册表；**页面入口签名**：/ /；**宿主消费的数据模型**：`ListResult.redirect`、账号验证码接口、chapter 块 `next`/`subtitle`/`badges`、`ReadingPage`/gallery 块 `pagination`、`PlayUrlResult.subtitles`） | 插件 `minRuntimeVersion`；iOS 宿主如实声明 |
   | **包版本** `1.0.x` | `runtime/package.json` 的 `version` | 每次 npm 发布（补丁、CLI 修复、文档都算） | npm 用户；devconsole 的依赖范围 |
 
   门 2 的 **L4 版本腿**把三件事钉死：iOS `PluginRuntimeContract.version` ↔ 契约 `contractVersion` **恒等**；

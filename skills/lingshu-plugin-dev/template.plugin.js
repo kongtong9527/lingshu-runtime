@@ -10,7 +10,7 @@
 // tags: 标签1,标签2
 // languages: zh-Hans
 // contentRating: safe
-// minRuntimeVersion: 1.7.0
+// minRuntimeVersion: 1.8.0
 // ==EndPlugin==
 
 /**

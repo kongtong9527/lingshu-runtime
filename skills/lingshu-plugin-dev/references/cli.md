@@ -57,7 +57,7 @@ lingshu skill list                   # 列出包内自带 skill
 
 ## fixture：文件 vs 目录
 
-单跳动作（list/detail/reading/categories）用**文件**即可；多跳动作（play、延迟段、账号链路）必须用**目录**——单文件会把 A 的响应喂给 B，静默给出假结果。
+单跳动作用**文件**即可；**多请求动作必须用目录**——play、延迟段、账号链路天然多跳，`detail` 也可能多请求（如 WP 站补相关推荐封面要另发 REST `posts?include=`）——单文件会把 A 的响应喂给 B，静默给出假结果。
 
 `index.json` 最小形态：`match` 是 URL 子串，`regex` 用于锚定，`headers` 区分「同 URL 两副面孔」，自上而下第一条命中，`match:"*"` 是可选兜底（不写则未命中即报错）：
 

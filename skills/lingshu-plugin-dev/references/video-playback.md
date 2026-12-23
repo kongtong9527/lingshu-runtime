@@ -28,7 +28,8 @@
 `qualities` 与 master playlist 的关系见 `data-model.md`「视频清晰度」节：
 **多 URL 型站点显式声明各档 URL；master playlist 型（单个 m3u8 含 `#EXT-X-STREAM-INF`
 多码率）零声明——宿主播放器自动渲染清晰度菜单**。`fetchPlayUrl` 返回的 `PlayUrlResult`
-同样可带 `qualities`（懒解析时才出多档的站点用）。
+同样可带 `qualities`（懒解析时才出多档的站点用），也可带可选 `subtitles:
+PlaySubtitleItem[]`（`{ url, label? }`，宿主下载后以「插件 · 标签」挂载并缓存到当前集）。
 
 `url` 与 `poster` 必须是完整的绝对 URL。**`target.play` 与 `url` 同时存在时，宿主优先懒解析**（url 可能是页面/入口地址而非媒体直链，直接给 `<video>` 会 `MEDIA_ERR_SRC_NOT_SUPPORTED`）。
 

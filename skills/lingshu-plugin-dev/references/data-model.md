@@ -300,7 +300,7 @@ interface ArticleDetail {
 |------|----------|----------|------|
 | `text` | `content: string` | `title?: string` | 纯文本段落。`title` 可选：区标题——带标题时宿主渲染为标题区样式（与 tags/选集/章节同款分区标题 + 正文），用于**独立语义的文本区**（如简介 `{type:'text', title:'简介', content: desc}`，样式统一）；缺省保持裸段落（旧插件零改动）。`content` 内换行（`\n`）宿主保留换行显示（`pre-wrap` 语义），不得缩为一行 |
 | `heading` | `content: string`, `level: 1\|2\|3\|4\|5\|6` | — | 标题 |
-| `link` | `content: string`, `url: string` | `target?: PageJumpTarget` | 链接。默认为外链（浏览器打开）；带 `target` 时宿主优先内部导航（与 tags/recommendations 同款「有 target 优先、url 退为外链回退」） |
+| `link` | `content: string`, `url: string` | `target?: PageJumpTarget` | 链接。默认为外链（浏览器打开）；带 `target` 时宿主优先内部导航（与 tags/recommendations 同款「有 target 优先、url 退为外链回退」）。**`url` 是 `magnet:` 时宿主直进磁力边下边看（torrent 播放器），不外链**——磁力资源站详情用它作播放入口，别把磁力 URI 只留在正文文本里或包成网盘/在线播外链 |
 | `chapter` | `content: Array<{title: string; url: string}>` | `coverUrl?: string`（条目级章节封面，缺省回退纯文字）、`subtitle?: string`（标题下第二行小字）、`badges?: CoverBadges`（封面四角角标，仅条目有封面时渲染）、`target?: PageJumpTarget`；块级 `next?: {url: string; label?: string}`（章节目录分页） | 章节列表（漫画/小说专用，含标题和阅读页 URL）。有 `coverUrl` 的项宿主渲染横向缩略图行，无图项纯色占位对齐行高；全块无图回退纵向文字列表。`subtitle`/`badges` 为 2026-11 新增（manga_site_h 首例），`next` 让章节目录分页不再由 `fetchDetail` 串行抓完（见下「章节目录分页」） |
 | `episodes` | `lines: Array<{name: string; episodes: Array<{title; url; target?}>}>` | `poster?: string`（块级播放占位底图）、`coverUrl?: string`（条目级剧集封面，缺省回退纯文字） | 影视「线路 × 剧集」：每条线路含若干剧集，**剧集 url 指向播放页（非媒体 URL）**，宿主点选后经 `fetchPlayUrl` 就地解析播放。有 `coverUrl` 的线路宿主渲染横向缩略图行（左 16:9 图右标题），无图项纯色占位对齐；全块无图回退文字宫格 |
 | `tags` | `content: Array<{name: string; url: string}>` | `title?: string` | 标签/chip 流（标签名称与标签页链接）。`title` 可选（2026-08）：区标题，缺省宿主渲染「标签」；用于**独立语义的 chip 组**（如 manga_site_c 作者区 `{type:'tags', title:'作者', content:[作者 chips]}`——样式同标签、语义独立，作者项 target 指向作者列表页） |
@@ -560,12 +560,22 @@ interface PlayUrlResult {
   platform?: string          // 平台标识 / 线路来源（如 'NBY'、'video_site_a'）
   referer?: string           // CDN 校验 Referer 时设置（与 video block 的 referer 语义一致）
   qualities?: VideoQuality[] // 多清晰度档位：url 为默认档；缺省 = 单档（兼容旧插件）
+  subtitles?: PlaySubtitleItem[] // 可选插件字幕列表：宿主下载后按「插件 · 标签」挂载并缓存到当前集目录
+}
+
+interface PlaySubtitleItem {
+  url: string    // 字幕文件 URL（.srt/.ass/.ssa/.vtt，可带时效签名）
+  label?: string // 展示名（缺省取 URL 末段文件名）
 }
 ```
 
 > 入参语义：`fetchPlayUrl(entry)` 的 `entry.url` 是「出流
 > 入口 URL」——剧集播放页、视频详情页、或任何能解析出最终流的页面。插件可在入口页内多跳解出
 > 播放参数再取流；`entry.origin`（剧集 / video 块）可能缺省，私有出流参数见其 `metadata`。
+
+**字幕**：`subtitles` 可选，宿主下载字幕文件（沿用 `referer` / 宿主 Cookie / UA 身份）
+并落盘到当前集目录，轨道列表显示「插件 · 标签」，自动选轨时插件字幕排在「外挂 → 内嵌」之后；
+仅当站点本身提供字幕文件时声明，无字幕不要造空数组。`video` block 不承载字幕。
 
 ## 线路 × 剧集（episodes block + fetchPlayUrl）
 
