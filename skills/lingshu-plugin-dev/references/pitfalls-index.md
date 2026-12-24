@@ -45,6 +45,8 @@
 
 **图片 CDN 带时效签名（`?verify=<过期秒>-<hash>`，TTL≈2h）：去掉参数回 403（不是 200 占位），签名由详情/阅读页现发，图序必须每次现取、不写长期缓存；封面缩略图常另有无签名域名，两套别混用，详见 pitfalls.md #111**
 
+**PoW 验证站 403 按请求端分流（XHR 返 JSON `challenge_required`、浏览器导航返 HTML 验证页带 `x-gatekeeper-challenge: required`）**：只认 JSON 会漏判 HTML 403，iOS URLSession 必踩（首页恒 403、切分类页经 JSON API 解题后恢复）；判定须同时认响应头与 HTML 验证页特征串（`gatekeeperChallenge` / `/__gatekeeper_challenge/`），详见 pitfalls.md #118。
+
 ## 站点专题（KVS）
 
 KVS 站搜索：翻页/筛选是 AJAX-only（`?page=` 与 `/search/{q}/{N}/` 均被忽略），必须走 `mode=async&function=get_block` 片段接口；`category_ids=1,5` 逗号是多选并集（`[]=` 形态回 500），`sort_by` 对 `/latest-updates/` 无效（见 pitfalls.md）。
@@ -56,6 +58,8 @@ KVS 站图集（`/albums/`）：与视频**同前缀不同形**——索引/页�
 KVS 站私有内容（需登录）：列表 `span.ico-private` → 打 `tags`「需登录」（照常列出，**不许**省略——站点图标只在网页上、不落标签行等于用户白点）；详情 `span.message` → 置顶提示块，且**不许**产出点进去必报错的入口（私有图集原图清单恒空）；阅读页私有必须先于通用分支抛「需登录」，别用「页面结构可能已变化」描述它（见 pitfalls.md）。
 
 KVS 站相关推荐块（`#list_videos_related_videos` / `#list_albums_related_albums`）：详情页首屏只给一屏，**「更多」是 AJAX 锚且 `href="#more"` 不是地址**（只带 `data-block-id` + `data-parameters`）→ 站方没有可跳转的列表页；要「更多」落地的站，落法是块级 `viewMore: {action:'list', url: 本详情页, category:'related=1'}` + `fetchList` 在该标记下走 `get_block&from=N` 片段（**参数名照各自锚抄**：相关块 `from`、会员作品块 `from_videos`，互套会静默取不到条目；`hasMore` 以 `#<blockId>_pagination a` 在不在为准，`.pagination`/`li.next` 在这条通道恒判 false）。`from=1` 与详情页首屏那块**同源**（快照实测完全同序同内容，故列表页首屏接得上；站点该块会随新投稿小幅漂移，属正常 churn）。**凡块渲染了 `li.next > a[data-container-id="<blockId>_pagination"]` 的都算「有列表页」**（末页退化成 `<span>Next</span>` 即停），别只看锚的 `href="#…"` 不是地址就判没有——**漏判 = 把站点能力丢掉**（kvs_site_a 社区页两个私密分区曾因此不给 `viewMore`，v1.9.0 补 `private=videos|albums` 块通道）；给 `viewMore` 时**别漏该块自己的排序档**（同一页各块档位各不相同，抄块头 `<ul id="<blockId>_sort_list">`，见 pitfalls.md）（kvs_site_a 案例，见 data-model.md「块级『更多』入口」）。
+
+**App 接口整包加密（随机会话密钥 + 密封 envelope）**：业务失败可能 HTTP 500 仍带合法加密 bundle（先解密 envelope 再判 HTTP 状态，否则丢失真实 `msg`）；会话密钥存 `$lib.storage`、过期/4005/4007 重握手；沙箱无 GCM/randomBytes 时用 AES-CTR + BigInt GHASH / BigInt RSA-OAEP + `randomUUID` 熵；随机会话密钥接口无静态 fixture，analysis 记协议 + 在线回归（movie_site_c，见 pitfalls.md）。
 
 ## 工具链类
 

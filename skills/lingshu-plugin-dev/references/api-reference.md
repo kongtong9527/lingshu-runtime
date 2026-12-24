@@ -74,7 +74,9 @@ const raw = $lib.Buffer.from(res.body, 'base64')
 ```
 
 注意：`$lib.crypto.randomBytes` 在沙箱内不可用（无安全 RNG），随机 IV/字节用
-`$lib.util.randomInt(0, 255)` 拼 `$lib.Buffer`。
+`$lib.util.randomInt(0, 255)` 或 `$lib.util.randomUUID()` 的 hex 字节拼 `$lib.Buffer`。
+`createCipheriv` 不支持 `aes-256-gcm`（需 AES-CTR + 手写 BigInt GHASH）与 RSA-OAEP
+（可用 BigInt `modPow` + MGF1 实现），见 pitfalls.md「App 接口整包加密」。
 
 ### Cloudflare 挑战（宿主统一抛错）
 
@@ -296,7 +298,7 @@ $lib.CryptoJS.AES.encrypt(str, key).toString()
 | 成员 | 说明 |
 |---|---|
 | `$lib.Buffer` | Node.js Buffer 兼容（处理二进制） |
-| `$lib.crypto` | Node.js crypto 兼容层（browserify）：`createHash`（md5/sha1/sha256…）、`createHmac`、`createDecipheriv`/`createCipheriv`（AES-128/192/256-ECB/CBC/CFB/OFB 等对称加解密）。**解密 NoPadding 密文**（如manga_site_b ECB 响应）时尾部含 PKCS7 填充字节，结果应用 `$lib.Buffer.toString('utf8')` 取字符串，而非 CryptoJS 的 `enc.Utf8.stringify`——后者遇非法字节会抛 `Malformed UTF-8 data`。示例：`const d = $lib.crypto.createDecipheriv('aes-256-ecb', keyBuf, $lib.Buffer.alloc(0)); d.setAutoPadding(false); const plain = $lib.Buffer.concat([d.update(cipherBuf), d.final()]).toString('utf8')`。**`randomBytes` 不可用**（沙箱无安全 RNG，抛错），随机字节用 `$lib.util.randomInt(0, 255)` 拼。 |
+| `$lib.crypto` | Node.js crypto 兼容层（browserify）：`createHash`（md5/sha1/sha256…）、`createHmac`、`createDecipheriv`/`createCipheriv`（AES-128/192/256-ECB/CBC/CFB/OFB 等对称加解密）。**解密 NoPadding 密文**（如manga_site_b ECB 响应）时尾部含 PKCS7 填充字节，结果应用 `$lib.Buffer.toString('utf8')` 取字符串，而非 CryptoJS 的 `enc.Utf8.stringify`——后者遇非法字节会抛 `Malformed UTF-8 data`。示例：`const d = $lib.crypto.createDecipheriv('aes-256-ecb', keyBuf, $lib.Buffer.alloc(0)); d.setAutoPadding(false); const plain = $lib.Buffer.concat([d.update(cipherBuf), d.final()]).toString('utf8')`。**`randomBytes` 不可用**（沙箱无安全 RNG，抛错），随机字节用 `$lib.util.randomInt(0, 255)` 或 `$lib.util.randomUUID()` 的 hex 字节拼。**不支持 `aes-256-gcm` / RSA-OAEP**：GCM 用 `aes-256-ctr` + BigInt GHASH，OAEP-SHA256 用 BigInt `modPow` + MGF1（见 pitfalls.md「App 接口整包加密」）。 |
 | `$lib.zlib` | gzip 字符串通道：`gzipBase64(utf8)->b64` / `gunzipBase64(b64)->utf8`（宿主 Node zlib 实现，专供加密接口的压缩层，见上文二进制节） |
 | `$lib.iconvLite` | iconv-lite，字符编码转换（GBK 等） |
 | `$lib.JSEncrypt` | RSA 加密 |

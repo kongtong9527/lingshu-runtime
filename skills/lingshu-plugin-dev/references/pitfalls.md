@@ -1,8 +1,8 @@
 # 踩坑记录（插件侧）
 
-> 归属：`lingshu-plugin-dev` 技能的插件侧踩坑全文（116 条：症状 / 原因 / 修复 / 真实案例）。结论先行的速查索引见 `pitfalls-index.md`；新增条目先查两处去重（阶段 5），重复则合并。宿主侧坑见 devconsole/runtime docs，跨侧互引见文末「跨侧问题速查」节。
+> 归属：`lingshu-plugin-dev` 技能的插件侧踩坑全文（118 条：症状 / 原因 / 修复 / 真实案例）。结论先行的速查索引见 `pitfalls-index.md`；新增条目先查两处去重（阶段 5），重复则合并。宿主侧坑见 devconsole/runtime docs，跨侧互引见文末「跨侧问题速查」节。
 
-## 条目目录（116 条，按出现顺序）
+## 条目目录（118 条，按出现顺序）
 
 1. link 块传 `target` 会被宿主忽略（旧契约无此字段），详情页内跳要用它
 2. 渲染后 DOM 当 fixture 可能掩盖「数据全靠运行时接口」，在线实测为准
@@ -120,6 +120,8 @@
 114. 详情首章页数极大时，整章画廊会拖垮详情首屏与整个插件
 115. 阅读器一次并发拉完整章页，长章节会拖垮阅读页与整个插件
 116. 站点自定义加密视频流：宿主原生播不了，抓包定论后别出播放块也别给外链
+117. App 接口整包加密（随机会话密钥 + 密封 envelope）：业务错误也先解密，静态 fixture 不可回放
+118. PoW 验证站 403 按请求端分流：XHR 返 JSON `challenge_required`，浏览器导航返 HTML 验证页
 
 ## 常见问题与踩坑记录
 
@@ -2989,3 +2991,51 @@ disable-devtool 反调试）；③ 视频流不是明文 m3u8/TS：响应体是*
 
 **真实案例**：某成人资源站插件 1.1.0（2026-12）——移除 playrandom.click「在线播放」外链，
 磁力帖改出 `magnet:` link 块（宿主磁力边下边看，见 `data-model.md` link 块行）作为唯一可播入口。
+
+### App 接口整包加密（随机会话密钥 + 密封 envelope）：业务错误也先解密，静态 fixture 不可回放
+
+**症状**：业务请求全部 POST 到同一密封端点（body 为 AES-GCM 加密的 envelope），响应也是
+`{"bundle":"..."}` 密文。非零业务码（如播放解析失败 `code:500`）仍可能带 **HTTP 500** 但响应体
+是合法加密 bundle；若先按 `status>=500` 当网络错误重试/换线，用户只看到泛化的
+「服务异常（HTTP 500）」，服务端真实 `msg` 丢失。同时握手每次随机生成临时 RSA/AES 密钥，
+`lingshu --fixture` 按 URL 回固定文件无法回放，硬留旧站点 HTML fixture 只会误导。
+
+**修复**：
+1. 密封通道先解析响应 JSON 的 `.bundle` 并解密，再按 HTTP 状态兜底；解密成功的 envelope
+   原样返回交业务层判 `code`（保留 `msg`），仅无 bundle 的 401/403/5xx 才清会话重握手或换线。
+2. 会话密钥（`aes_key`/`hmac_key`/`expires_at`）与 deviceId 存 `$lib.storage`，过期或
+   `4005/4007` 清缓存重握手；多域名按请求粒度故障转移。
+3. 沙箱 `$lib.crypto` 只有 CBC/CTR 等（无 `aes-256-gcm`、无 `randomBytes`）：GCM 用
+   `aes-256-ctr` + BigInt GHASH（R=`0xe100…`，H=E_K(0)，J0=iv||1，tag=S⊕E_K(J0)），
+   RSA-OAEP-SHA256 用 BigInt `modPow` + MGF1；随机字节攒 `$lib.util.randomUUID()` 的 hex。
+   先用公开 GCM 向量与真实握手验证，再接入业务。
+4. 随机会话密钥的加密接口无静态 fixture 可回放：在 `_fixtures/<id>/analysis.md` 记协议与
+   数据模型，删掉失效旧 fixture，验证走 `lingshu test` + 在线回归（list/detail/search/play）。
+   注意协议常量编码（如 HMAC 密钥是 ASCII 字面量还是 hex 解码字节）要按参考客户端逐字节核对。
+
+**真实案例**：`movie_site_c.plugin.js` 1.2.0（2026-12-23）——旧网页站停服后从「热播之家」APK 还原出
+加密 App 接口，握手/密封通道纯 JS 在沙箱跑通；解析失败源（ZJ4K）原先被误报 HTTP 500，
+修后如实显示「解析失败，请尝试其他播放源」。
+
+### PoW 验证站 403 按请求端分流：XHR 返 JSON `challenge_required`，浏览器导航返 HTML 验证页
+
+**症状**：iOS 进首页必报 `GET https://www.manga_site_f.com/ 失敗: HTTP 403`，点击重试无效；切到
+分类页再切回首页就恢复正常。
+
+**原因**：站点 gatekeeper PoW 验证对 403 按请求端形态给两种响应体——XHR/JSON 请求
+（`Accept: application/json`）返 `{"error":"challenge_required","challenge_url":...}`，
+浏览器导航（`Accept: text/html`，iOS URLSession 走此路）返 HTML 验证页
+（`<title>正在验证浏览器</title>`，内嵌 `gatekeeperChallenge.start({challengeId,ticket,verifyUrl,difficultyBits})`，
+响应头 `x-gatekeeper-challenge: required`）。插件只判 `body.indexOf('challenge_required')` 会漏掉
+HTML 形态，直接落到 `assertParsed` 报 HTTP 403；分类页打的是 JSON API，拿到 JSON 403 触发了
+解题并存下 clearance Cookie，所以回首页就通了。
+
+**修复**：拦截判定同时认响应头 `x-gatekeeper-challenge: required` 与 HTML 验证页特征串
+（`gatekeeperChallenge` / `/__gatekeeper_challenge/`），命中后统一走既有解题流程（GET
+`/__gatekeeper_challenge/start` 取参数 → SHA-256 前导零求 nonce → POST `verify` 换 clearance
+Cookie 并落 `$lib.storage` → 重放原请求）。验证时注意 Node/curl 与 iOS URLSession 的 403
+响应体可能不同：模拟 iOS 形态（直接喂 HTML 403 响应）复测，别只跑 Node 在线回归。
+
+**真实案例**：`manga_site_f.plugin.js` 1.1.2（2026-12-23）——`isGatekeeper` 兼容 JSON/HTML 两种 403；
+模拟 iOS HTML 403 后首页列表恢复 200，离线 fixture 全量回归通过。
+
